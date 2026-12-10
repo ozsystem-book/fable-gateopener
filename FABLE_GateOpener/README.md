@@ -90,7 +90,7 @@ sys_watchdog.h/cpp      — 진단형 와치독 + 부팅 사유 추적
 
 ## 책
 
-본 펌웨어를 해설하는 책: **"FABLE GateOpener — Apple 홈 통합 현관 도어"** (집필 중)
+본 펌웨어를 해설하는 책: **"FABLE GateOpener — Apple 홈 통합 현관 도어"**
 
 ## 라이선스
 

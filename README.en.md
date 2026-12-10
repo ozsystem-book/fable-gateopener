@@ -8,7 +8,7 @@ FABLE GateOpener uses an ESP32-S3 and HomeSpan to control the door-release butto
 
 ## Companion guide and source code
 
-[Download the official guide PDF (Korean)](https://oz-sys.co.kr/books/FABLE_GateOpener_%ED%95%B4%EC%84%A4%EC%84%9C.pdf).
+[Download the English review edition (PDF)](https://oz-sys.co.kr/books/FABLE_GateOpener_English.pdf).
 
 | Guide topic | Where to look in the firmware |
 | --- | --- |

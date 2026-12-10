@@ -1,5 +1,7 @@
 # FABLE GateOpener
 
+한국어 · [English](README.en.md)
+
 **오즈시스템 IoT 시리즈 2 · 늙은 인터폰을 Apple 홈으로**
 
 기존 인터폰의 문 열림 버튼을 ESP32-S3와 HomeSpan으로 제어합니다. Apple 홈에서 잠금을 해제하면 인터폰에 짧은 릴레이 펄스를 보냅니다. 별도 도어 센서를 연결하면 실제 개폐 상태도 읽을 수 있습니다.

@@ -1,6 +1,6 @@
 // =============================================================================
 // serial_cli.cpp
-//   CLI 명령 디스패처 + 개별 명령 구현
+//   CLI command dispatcher + individual command implementations
 // =============================================================================
 #include "serial_cli.h"
 #include "app_config.h"
@@ -15,28 +15,28 @@
 #include <WiFi.h>
 
 // =====================================================================
-// 내부 상태
+// Internal state
 // =====================================================================
 static DevDoorLock* g_lock = nullptr;
 
-// 시리얼 입력 누적 버퍼
+// Serial input accumulation buffer
 static char     g_lineBuf[128];
 static size_t   g_lineLen = 0;
 
-// 토큰화 최대 인자 수
+// Maximum number of tokenised arguments
 #define MAX_ARGV  8
 
 // =====================================================================
-// 토큰화 - 공백 분리, in-place 변경
+// Tokenise - split on spaces, modifies in place
 // =====================================================================
-// line은 mutable 이어야 함 (' ' → '\0' 치환). argv는 line 내부 포인터.
-// 따옴표 처리는 v1.0에서 미지원 (필요 시 set web_pass 등은 마지막 인자를
-// 통째로 받는 명령에서 별도 처리)
+// line must be mutable (' ' → '\0' substitution). argv are pointers into line.
+// Quote handling is not supported in v1.0 (if needed, commands such as set web_pass that
+// take the last argument whole handle it separately)
 static int tokenize(char* line, const char** argv, int maxArgv) {
   int argc = 0;
   char* p = line;
   while (*p && argc < maxArgv) {
-    while (*p == ' ' || *p == '\t') p++;   // 선두 공백 스킵
+    while (*p == ' ' || *p == '\t') p++;   // skip leading spaces
     if (!*p) break;
     argv[argc++] = p;
     while (*p && *p != ' ' && *p != '\t') p++;
@@ -47,7 +47,7 @@ static int tokenize(char* line, const char** argv, int maxArgv) {
 }
 
 // =====================================================================
-// 개별 명령 구현
+// Individual command implementations
 // =====================================================================
 static int cli_help(int argc, const char** argv, Print& out);
 static int cli_status(int argc, const char** argv, Print& out);
@@ -67,7 +67,7 @@ static int cli_sensor(int argc, const char** argv, Print& out);
 static int cli_mail(int argc, const char** argv, Print& out);
 
 // =====================================================================
-// 명령 테이블 - 오즈시스템 표준 패턴
+// Command table - the OZSYSTEM standard pattern
 // =====================================================================
 static const CliCommand CLI_TABLE[] = {
   {"help",    cli_help,    "Show command list or specific help: help [cmd]"},
@@ -93,7 +93,7 @@ const CliCommand* Cli::table() { return CLI_TABLE; }
 size_t Cli::tableSize() { return CLI_TABLE_SIZE; }
 
 // =====================================================================
-// 디스패처
+// Dispatcher
 // =====================================================================
 void Cli::begin(DevDoorLock* lock) {
   g_lock = lock;
@@ -115,7 +115,7 @@ int Cli::dispatch(int argc, const char** argv, Print& out) {
 int Cli::parseAndDispatch(const char* line, Print& out) {
   if (!line || !*line) return 0;
 
-  // 토큰화 위해 mutable copy 생성
+  // make a mutable copy for tokenising
   char buf[128];
   strncpy(buf, line, sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = '\0';
@@ -127,25 +127,25 @@ int Cli::parseAndDispatch(const char* line, Print& out) {
 }
 
 void Cli::handleSerial() {
-  // HomeSpan은 자체적으로 시리얼 입력을 폴링한다.
-  // 우리 CLI는 별도 라인 누적 후 처리하는데, HomeSpan과 시리얼을 공유하므로
-  // 충돌 방지를 위해 다음 규칙을 적용:
-  //   - HomeSpan이 우선 (homeSpan.poll() 안에서 시리얼 처리)
-  //   - 우리 CLI는 시리얼 대신 Web Console에서 명령을 받음
+  // HomeSpan polls serial input by itself.
+  // Our CLI accumulates lines separately before processing, but it shares the serial
+  // port with HomeSpan, so the following rules apply to avoid conflicts:
+  //   - HomeSpan takes priority (serial is handled inside homeSpan.poll())
+  //   - our CLI takes commands from the Web Console instead of serial
   //
-  // 시리얼은 HomeSpan 전용, 우리 CLI는 Web Console에서만 동작.
-  // (HomeSpan과 라인 누적 입력이 동시에 시리얼 read 하면 양쪽 다 깨짐)
+  // Serial is for HomeSpan only; our CLI works only from the Web Console.
+  // (if HomeSpan and line-accumulating input read serial at the same time, both break)
   //
-  // 만약 시리얼에서 우리 명령도 쓰고 싶으면 향후 다른 UART 포트로 분리 예정.
+  // If our commands are wanted on serial too, they will be moved to another UART port later.
   (void)0;
 }
 
 // =====================================================================
-// 명령 구현
+// Command implementations
 // =====================================================================
 static int cli_help(int argc, const char** argv, Print& out) {
   if (argc >= 2) {
-    // 개별 명령 도움말
+    // help for an individual command
     for (size_t i = 0; i < CLI_TABLE_SIZE; ++i) {
       if (strcmp(argv[1], CLI_TABLE[i].cmd) == 0) {
         out.printf("%-8s  %s\r\n", CLI_TABLE[i].cmd, CLI_TABLE[i].help);
@@ -155,7 +155,7 @@ static int cli_help(int argc, const char** argv, Print& out) {
     out.printf("Unknown command: %s\r\n", argv[1]);
     return -1;
   }
-  // 전체 목록
+  // full list
   out.println("Available commands:");
   for (size_t i = 0; i < CLI_TABLE_SIZE; ++i) {
     out.printf("  %-8s  %s\r\n", CLI_TABLE[i].cmd, CLI_TABLE[i].help);
@@ -168,7 +168,7 @@ static int cli_status(int argc, const char** argv, Print& out) {
   out.printf("  Build      : %s\r\n", FW_BUILD_DATE);
   out.printf("  Uptime     : %lu sec\r\n", (unsigned long)(millis() / 1000));
 
-  // NTP 시간 동기화 상태
+  // NTP time sync state
   if (TimeProvider::isSynced()) {
     char ts[24];
     TimeProvider::formatTimestamp(ts, sizeof(ts));
@@ -196,7 +196,7 @@ static int cli_unlock(int argc, const char** argv, Print& out) {
     out.println("ERR: lock not initialized");
     return -1;
   }
-  // 인자 있으면 임시 펄스 길이 적용 - v1.0에서는 미구현, 항상 설정값 사용
+  // if an argument is given, apply a temporary pulse length - not implemented in v1.0, the setting is always used
   if (argc >= 2) {
     out.printf("WARN: ignoring custom pulse_ms (use 'set pulse_ms %s')\r\n", argv[1]);
   }
@@ -237,7 +237,7 @@ static int cli_set(int argc, const char** argv, Print& out) {
     uint8_t lv = (uint8_t)atoi(v);
     ok = settings.setHsLogLevel(lv);
     if (!ok) out.println("ERR: range 0~2");
-    else homeSpan.setLogLevel(lv);   // 즉시 적용
+    else homeSpan.setLogLevel(lv);   // applied at once
   } else if (strcmp(k, "led_bright") == 0) {
     ok = settings.setLedBrightness((uint8_t)atoi(v));
   } else if (strcmp(k, "sensor_open_to") == 0) {
@@ -268,7 +268,7 @@ static int cli_get(int argc, const char** argv, Print& out) {
   if (all || strcmp(k, "relock_ms") == 0) out.printf("relock_ms = %u\r\n", (unsigned)settings.relockMs());
   if (all || strcmp(k, "log_level") == 0) out.printf("log_level = %u\r\n", (unsigned)settings.logLevel());
   if (all || strcmp(k, "web_user") == 0)  out.printf("web_user  = %s\r\n", settings.webUser().c_str());
-  if (all || strcmp(k, "web_pass") == 0)  out.println("web_pass  = ***");   // 보안: 실제값 미표시
+  if (all || strcmp(k, "web_pass") == 0)  out.println("web_pass  = ***");   // security: the real value is not shown
   return 0;
 }
 
@@ -296,22 +296,22 @@ static int cli_reboot(int argc, const char** argv, Print& out) {
 }
 
 // =====================================================================
-// factory 명령 - settings 초기화 또는 전체 factory reset
+// factory command - reset settings or a full factory reset
 // =====================================================================
-//   factory settings : NVS settings만 초기화 (재부팅 안 함)
-//                      펄스 시간/relock 시간/메일 자격증명 등이 기본값으로
-//   factory all      : settings + WiFi 자격증명 + HomeKit 페어링 모두 초기화
-//                      재부팅 후 첫 부팅 상태로 돌아감 (captive portal 진입)
+//   factory settings : reset only the NVS settings (no reboot)
+//                      pulse time/relock time/mail credentials etc. go back to defaults
+//   factory all      : reset settings + Wi-Fi credentials + HomeKit pairing
+//                      after the reboot it returns to the first-boot state (enters the captive portal)
 //
-// [factory all의 NVS flush 대기 패턴]
-//   여러 NVS write 작업이 연속으로 수행되므로 각 단계 사이와 마지막 reboot
-//   직전에 충분한 flush 대기를 둔다. ESP32 NVS는 page rotation 등 비동기
-//   작업이 Preferences::end() 이후에도 이어지기 때문이다.
+// [NVS flush wait pattern of factory all]
+//   Several NVS write operations run in a row, so leave enough flush time between
+//   each step and right before the final reboot. ESP32 NVS continues asynchronous
+//   work such as page rotation even after Preferences::end().
 //
 //     500ms (settings clear) → 500ms (WiFi clear) → 1500ms (HomeSpan X)
-//     → requestReboot 내부에서 추가 1500ms → ESP.restart()
+//     → a further 1500ms inside requestReboot → ESP.restart()
 //
-//   부록 H "NVS flush 가이드라인" 참고
+//   See Appendix H "NVS flush guidelines"
 static int cli_factory(int argc, const char** argv, Print& out) {
   if (argc < 2) {
     out.println("Usage: factory <settings|all>");
@@ -325,13 +325,13 @@ static int cli_factory(int argc, const char** argv, Print& out) {
     return 0;
   }
   if (strcmp(argv[1], "all") == 0) {
-    // NVS 작업을 단계별로 수행 - 각 단계 사이에 flush 대기 필요
+    // perform the NVS operations step by step - a flush wait is needed between steps
     settings.resetToDefaults();
     delay(500);
-    WifiManager::clearCredentials();      // WiFi 자격증명도 삭제 → 재부팅 시 AP 모드 진입
+    WifiManager::clearCredentials();      // also delete the Wi-Fi credentials → enter AP mode after the reboot
     delay(500);
-    homeSpan.processSerialCommand("X");   // HomeSpan: 페어링 + 자격증명 삭제 (대규모 NVS)
-    delay(1500);                          // HomeSpan NVS 작업 완료 대기
+    homeSpan.processSerialCommand("X");   // HomeSpan: delete pairing + credentials (large NVS job)
+    delay(1500);                          // wait for HomeSpan's NVS work to finish
     out.println("OK: full factory reset, rebooting...");
     out.flush();
     Watchdog::requestReboot(Watchdog::REASON_FACTORY);
@@ -363,27 +363,27 @@ static int cli_test(int argc, const char** argv, Print& out) {
 }
 
 // =====================================================================
-// hap 명령 - HomeKit 페어링 관리
+// hap command - HomeKit pairing management
 // =====================================================================
-//   hap status : 현재 페어링 정보 안내 (HomeSpan 'i' 명령으로 직접 조회 권장)
-//   hap unpair : 모든 컨트롤러 페어링 해제 후 재부팅
+//   hap status : show the current pairing information (querying directly with HomeSpan's 'i' command is recommended)
+//   hap unpair : remove every controller pairing, then reboot
 //
-// [NVS flush 대기]
-//   homeSpan.processSerialCommand("X")는 HomeSpan의 NVS 영역에서 페어링
-//   정보 + 자격증명을 모두 삭제하는 대규모 작업이다. page rotation이
-//   비동기로 이어지므로 reboot 전 1500ms 대기로 NVS commit 완료를 보장.
+// [NVS flush wait]
+//   homeSpan.processSerialCommand("X") is a large job that deletes all pairing data
+//   + credentials in HomeSpan's NVS area. Page rotation continues asynchronously, so
+//   a 1500ms wait before the reboot guarantees the NVS commit completes.
 //
-//   부록 H "NVS flush 가이드라인" 참고
+//   See Appendix H "NVS flush guidelines"
 static int cli_hap(int argc, const char** argv, Print& out) {
   if (argc < 2 || strcmp(argv[1], "status") == 0) {
-    // HomeSpan 'i' 명령 = info 출력. 시리얼로만 가능하므로 안내만
+    // HomeSpan 'i' command = print info. It only works over serial, so just give guidance
     out.println("Tip: type 'i' directly in HomeSpan CLI prompt for full pairing info");
     out.printf("Setup code (default): %s\r\n", HK_DEFAULT_SETUP_CODE);
     return 0;
   }
   if (strcmp(argv[1], "unpair") == 0) {
     homeSpan.processSerialCommand("X");
-    delay(1500);                          // HomeSpan NVS 작업 완료 대기 (대규모)
+    delay(1500);                          // wait for HomeSpan's NVS work to finish (large)
     out.println("OK: all controllers unpaired, rebooting...");
     out.flush();
     ESP.restart();
@@ -393,7 +393,7 @@ static int cli_hap(int argc, const char** argv, Print& out) {
   return -1;
 }
 
-// WiFi 관리 명령
+// Wi-Fi management commands
 static int cli_wifi(int argc, const char** argv, Print& out) {
   const char* sub = (argc >= 2) ? argv[1] : "status";
 
@@ -417,36 +417,36 @@ static int cli_wifi(int argc, const char** argv, Print& out) {
   }
 
   // -------------------------------------------------------------------
-  // wifi reset : WiFi 자격증명 삭제 후 재부팅 → captive portal 진입
+  // wifi reset : delete the Wi-Fi credentials, then reboot → enter the captive portal
   // -------------------------------------------------------------------
-  // 라우터 PW가 변경되었거나 새 라우터로 이사한 경우 사용. 페어링 정보와
-  // settings는 보존되므로 새 SSID/PW만 입력하면 즉시 정상 동작.
+  // Use it when the router PW changed or you moved to a new router. Pairing data and
+  // settings are kept, so it works at once after entering just the new SSID/PW.
   //
-  // [NVS flush 대기 800ms]
-  //   clearCredentials()는 우리 namespace에서 SSID/PW 두 키를 remove.
-  //   단일 namespace의 remove × 2 작업의 page rotation 완료에 800ms 충분.
+  // [NVS flush wait 800ms]
+  //   clearCredentials() removes the two SSID/PW keys in our namespace.
+  //   800ms is enough for the page rotation of 2 removes in a single namespace to complete.
   if (strcmp(sub, "reset") == 0) {
     out.println("Clearing WiFi credentials and rebooting...");
     out.flush();
     WifiManager::clearCredentials();
-    delay(800);                         // NVS flush 대기
+    delay(800);                         // NVS flush wait
     ESP.restart();
     return 0;
   }
 
   // -------------------------------------------------------------------
-  // wifi portal : 강제로 captive portal 모드 진입 (현장 디버깅용)
+  // wifi portal : force entry into captive portal mode (for on-site debugging)
   // -------------------------------------------------------------------
-  // 동작은 wifi reset과 동일. 명령 이름만 다름. 의미적 차이는:
-  //   - reset : "라우터 비밀번호가 바뀌었으니 다시 입력하겠다"
-  //   - portal: "지금 즉시 portal에 접속해서 설정을 만지고 싶다"
-  // 사용자 의도를 명확히 하기 위해 두 가지 alias 제공.
+  // The behaviour is the same as wifi reset; only the command name differs. The difference in meaning:
+  //   - reset : "the router password changed, so I will enter it again"
+  //   - portal: "I want to get into the portal right now and adjust the settings"
+  // Two aliases are provided to make the user's intent clear.
   if (strcmp(sub, "portal") == 0) {
-    // 강제로 AP 모드 진입 - 자격증명 임시 삭제 효과
+    // force AP mode - the effect of deleting the credentials temporarily
     out.println("Forcing captive portal mode (credentials cleared)...");
     out.flush();
     WifiManager::clearCredentials();
-    delay(800);                         // NVS flush 대기
+    delay(800);                         // NVS flush wait
     ESP.restart();
     return 0;
   }
@@ -456,7 +456,7 @@ static int cli_wifi(int argc, const char** argv, Print& out) {
   return -1;
 }
 
-// Watchdog 명령
+// Watchdog commands
 static int cli_wdt(int argc, const char** argv, Print& out) {
   const char* sub = (argc >= 2) ? argv[1] : "status";
 
@@ -474,10 +474,10 @@ static int cli_wdt(int argc, const char** argv, Print& out) {
 }
 
 // =====================================================================
-// time - NTP 동기화 상태 + 현재 시각 (UTC/로컬 병기)
+// time - NTP sync state + current time (UTC and local side by side)
 // -----------------------------------------------------------------------------
-// offset 적용 여부를 눈으로 바로 확인할 수 있게 UTC와 로컬 시각을 나란히 찍는다.
-//   둘의 차이가 설정한 offset과 일치하면 타임존이 제대로 먹은 것.
+// UTC and local time are printed side by side so you can see at a glance whether the offset is applied.
+//   If their difference matches the configured offset, the time zone took effect.
 // =====================================================================
 static int cli_time(int argc, const char** argv, Print& out) {
   (void)argc; (void)argv;
@@ -497,25 +497,25 @@ static int cli_time(int argc, const char** argv, Print& out) {
     return 0;
   }
 
-  time_t utc = TimeProvider::epochNow();   // epoch(UTC) 초
+  time_t utc = TimeProvider::epochNow();   // epoch (UTC) seconds
 
-  // UTC 분해 (gmtime)
+  // split UTC (gmtime)
   struct tm gm;
   gmtime_r(&utc, &gm);
   out.printf("UTC time     : %04d-%02d-%02d %02d:%02d:%02d\r\n",
              gm.tm_year + 1900, gm.tm_mon + 1, gm.tm_mday,
              gm.tm_hour, gm.tm_min, gm.tm_sec);
 
-  // 로컬 시각 (적용된 TZ 기반) - formatTimestamp 재사용
+  // local time (based on the applied TZ) - reuses formatTimestamp
   char local[24];
   TimeProvider::formatTimestamp(local, sizeof(local));
   out.printf("Local time   : %s\r\n", local);
 
-  // 동기화 후 경과
+  // time since the sync
   uint32_t syncAgo = (millis() - TimeProvider::lastSyncMs()) / 1000;
   out.printf("Last sync    : %lu sec ago\r\n", (unsigned long)syncAgo);
 
-  // 검증 힌트: UTC + offset == local 이어야 함
+  // verification hint: UTC + offset must == local
   out.println("(Local should equal UTC + GMT offset)");
   return 0;
 }
@@ -588,11 +588,11 @@ static int cli_mail(int argc, const char** argv, Print& out) {
       out.println("ERR: missing credentials");
       return -1;
     }
-    String body = "CLI 테스트 메일 - uptime ";
+    String body = "CLI test mail - uptime ";
     body += String(millis() / 1000);
-    body += "초\r\n펌웨어: " FW_VERSION "\r\n";
+    body += " s\r\nFirmware: " FW_VERSION "\r\n";
     bool ok = Notifier::send(Notifier::EVT_TEST,
-                              "[FABLE GateOpener] CLI 테스트 메일", body);
+                              "[FABLE GateOpener] CLI test mail", body);
     out.printf("%s: queued for delivery\r\n", ok ? "OK" : "FAIL");
     return ok ? 0 : -1;
   }

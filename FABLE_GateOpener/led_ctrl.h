@@ -1,31 +1,31 @@
 // =============================================================================
 // led_ctrl.h
-//   상태 표시 RGB LED 매니저 (WS2812 / NeoPixel 단일 픽셀)
+//   Status RGB LED manager (WS2812 / NeoPixel, single pixel)
 //
-//   [동작]
-//     - 별도 FreeRTOS 태스크에서 60Hz 폴링하며 패턴 렌더링
-//     - 메인 loop()와 독립적 → HomeSpan/Web 처리 중에도 LED 효과 끊김 없음
-//     - 상태 변경은 setState() 한 줄 호출만 (atomic, mutex 불필요)
+//   [Operation]
+//     - renders patterns while polling at 60 Hz in a separate FreeRTOS task
+//     - independent of the main loop() → no LED glitches even while HomeSpan/Web are busy
+//     - a state change is just one setState() call (atomic, no mutex needed)
 //
-//   [상태 → 시각 패턴 매핑]
-//     STATE_BOOT       파란색 디밍 페이드인 (부팅 진행 표시)
-//     STATE_AP         보라색 천천히 호흡 (캡티브 포털 모드)
-//     STATE_STA_CONN   노랑 빠르게 깜빡임 (WiFi 연결 시도 중)
-//     STATE_IDLE       핑크 매우 약하게 디밍 (정상 대기 - 최소 자기주장)
-//     STATE_PULSING    초록 풀 밝기 (펄스 송출 중)
-//     STATE_UNLOCKED   초록 디밍 (자동 재잠금 대기 중)
-//     STATE_BTN_HOLD   주황 빠르게 깜빡임 (버튼 길게 누름 진행 중)
-//     STATE_ERROR      빨강 빠른 점멸 (오류)
-//     STATE_OFF        꺼짐
+//   [State → visual pattern mapping]
+//     STATE_BOOT       blue dimming fade-in (boot in progress)
+//     STATE_AP         purple slow breathing (captive portal mode)
+//     STATE_STA_CONN   fast yellow blinking (trying to connect to Wi-Fi)
+//     STATE_IDLE       very faint pink dimming (normal standby - minimal self-assertion)
+//     STATE_PULSING    green full brightness (pulse being output)
+//     STATE_UNLOCKED   green dimming (waiting for the automatic relock)
+//     STATE_BTN_HOLD   fast orange blinking (button long press in progress)
+//     STATE_ERROR      fast red flashing (error)
+//     STATE_OFF        off
 //
-//   [의존성]
-//     - Adafruit NeoPixel 라이브러리 (라이브러리 매니저에서 설치)
+//   [Dependencies]
+//     - Adafruit NeoPixel library (install from the Library Manager)
 //
-//   [Phase 3 호환성]
-//     RSSI 근접도 시각화도 동일 매니저로 추가 가능 (state enum만 늘리면 됨)
+//   [Phase 3 compatibility]
+//     an RSSI proximity visualisation can be added with the same manager (just extend the state enum)
 //
-//   책 매핑:
-//     - Ch 14: LedManager — WS2812 9개 패턴
+//   Book mapping:
+//     - Ch 14: LedManager — 9 WS2812 patterns
 // =============================================================================
 #pragma once
 
@@ -45,26 +45,26 @@ public:
     STATE_ERROR     = 8,
   };
 
-  // 태스크 시작. setup() 어디든 한 번만 호출
+  // Start the task. Call exactly once, anywhere in setup()
   static void begin();
 
-  // 상태 변경 (메인 loop 어디서든 호출 가능, 태스크 동기화 불필요)
+  // Change the state (callable from anywhere in the main loop, no task synchronisation needed)
   static void setState(State s);
 
-  // 일회성 깜빡임 (현재 상태 유지하면서 잠깐 다른 색 표시 - 향후 확장)
-  // (예약: 향후 추가 패턴용)
+  // One-shot blink (briefly show another colour while keeping the current state - future extension)
+  // (reserved: for patterns to be added later)
   static void blink(uint8_t r, uint8_t g, uint8_t b, uint16_t durationMs);
 
-  // 전역 밝기 조정 (0~255). 야간엔 낮춰 사용 권장
+  // Global brightness (0~255). Lowering it at night is recommended
   static void setBrightness(uint8_t b);
 
-  // 디버그 - 현재 상태 이름
+  // Debug - name of the current state
   static const char* stateName(State s);
 
 private:
-  // FreeRTOS 태스크 함수
+  // FreeRTOS task function
   static void taskLoop(void* arg);
 
-  // 패턴 렌더러 - 매 프레임 호출되어 (r,g,b) 결정
+  // Pattern renderer - called every frame to decide (r,g,b)
   static void renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uint8_t& b);
 };

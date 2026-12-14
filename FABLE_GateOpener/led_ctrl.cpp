@@ -8,43 +8,43 @@
 #include <Adafruit_NeoPixel.h>
 
 // =====================================================================
-// 내부 상태
+// Internal state
 // =====================================================================
 static Adafruit_NeoPixel s_pixel(1, PIN_STATUS_LED, NEO_GRB + NEO_KHZ800);
 
-// 상태값은 volatile - 다른 태스크/ISR에서 setState() 가능
+// The state value is volatile - setState() may come from another task/ISR
 static volatile LedManager::State s_state    = LedManager::STATE_OFF;
-static volatile uint8_t           s_brightness = 80;     // 기본 밝기 (0~255, 야간 고려 낮게)
+static volatile uint8_t           s_brightness = 80;     // default brightness (0~255, kept low with night in mind)
 
-// 일회성 blink 오버레이
+// One-shot blink overlay
 static volatile bool     s_blinkActive = false;
 static volatile uint8_t  s_blinkR = 0, s_blinkG = 0, s_blinkB = 0;
 static volatile uint32_t s_blinkUntilMs = 0;
 
-// 태스크 핸들 (디버그/제어용)
+// Task handle (for debug/control)
 static TaskHandle_t s_taskHandle = nullptr;
 
 // =====================================================================
-// 헬퍼: 사인 기반 부드러운 호흡 (0~255 범위)
+// Helper: smooth sine-based breathing (0~255 range)
 // =====================================================================
-// tick은 ms 단위. period는 한 사이클 ms.
+// tick is in ms. period is one cycle in ms.
 static uint8_t breathe(uint32_t tick, uint16_t periodMs, uint8_t minVal, uint8_t maxVal) {
-  // 사인 -1~1 → 0~1 → minVal~maxVal
+  // sine -1~1 → 0~1 → minVal~maxVal
   float phase = (float)(tick % periodMs) / (float)periodMs;   // 0.0~1.0
   float s = sinf(phase * 2.0f * PI);                           // -1~1
   float n = (s + 1.0f) * 0.5f;                                 // 0~1
   return (uint8_t)(minVal + (maxVal - minVal) * n);
 }
 
-// 깜빡임 (square wave). dutyPct = HIGH 비율 (0~100)
-// 클래스 멤버 함수와 이름 충돌 방지를 위해 blinkPhase로 명명
+// Blinking (square wave). dutyPct = HIGH ratio (0~100)
+// Named blinkPhase to avoid clashing with the class member function's name
 static bool blinkPhase(uint32_t tick, uint16_t periodMs, uint8_t dutyPct) {
   uint32_t phase = tick % periodMs;
   return phase < (periodMs * dutyPct / 100);
 }
 
 // =====================================================================
-// 패턴 렌더러
+// Pattern renderer
 // =====================================================================
 void LedManager::renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uint8_t& b) {
   r = g = b = 0;
@@ -54,22 +54,22 @@ void LedManager::renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uin
       break;
 
     case STATE_BOOT: {
-      // 파랑 점진적 밝아지는 페이드인 (한 번만 - 부팅은 짧음)
+      // blue fade-in that gradually brightens (once only - boot is short)
       uint8_t v = breathe(tick, 1500, 0, 200);
       b = v;
       break;
     }
 
     case STATE_AP: {
-      // 보라색 호흡 - 캡티브 포털 진행 중임을 차분히 표시
+      // purple breathing - calmly shows the captive portal is in progress
       uint8_t v = breathe(tick, 3000, 10, 120);
-      r = v / 2;     // 보라 = 빨강 + 파랑 (초록 0)
+      r = v / 2;     // purple = red + blue (green 0)
       b = v;
       break;
     }
 
     case STATE_STA_CONN: {
-      // 노랑 빠르게 깜빡 - 연결 시도 중
+      // fast yellow blink - trying to connect
       if (blinkPhase(tick, 500, 50)) {
         r = 200; g = 150;
       }
@@ -77,29 +77,29 @@ void LedManager::renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uin
     }
 
     case STATE_IDLE: {
-      // 핑크 매우 약하게 호흡 - 정상 운영, 자기주장 최소
-      // 죽전동 우리집 야간 톤에 어울리는 매우 옅은 핑크
+      // very faint pink breathing - normal operation, minimal self-assertion
+      // a very pale pink that suits the night-time tone at home
       uint8_t v = breathe(tick, 4000, 5, 25);
       r = v;
-      b = v / 3;     // 살짝 핑크 톤 (빨강 강세)
+      b = v / 3;     // slightly pink tone (red emphasised)
       break;
     }
 
     case STATE_PULSING: {
-      // 초록 풀 밝기 - 도어 펄스 출력 중 (가장 화려한 순간)
+      // green full brightness - door pulse being output (the most vivid moment)
       g = 255;
       break;
     }
 
     case STATE_UNLOCKED: {
-      // 초록 디밍 호흡 - 자동 재잠금 대기 중 (펄스 끝났지만 아직 unsecured)
+      // green dimming breathing - waiting for the automatic relock (pulse ended but still unsecured)
       uint8_t v = breathe(tick, 1500, 60, 180);
       g = v;
       break;
     }
 
     case STATE_BTN_HOLD: {
-      // 주황 빠르게 깜빡 - 버튼 길게 누름 카운트다운 중
+      // fast orange blink - button long-press countdown in progress
       if (blinkPhase(tick, 250, 50)) {
         r = 255; g = 100;
       }
@@ -107,7 +107,7 @@ void LedManager::renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uin
     }
 
     case STATE_ERROR: {
-      // 빨강 빠른 점멸
+      // fast red flashing
       if (blinkPhase(tick, 300, 50)) {
         r = 255;
       }
@@ -117,11 +117,11 @@ void LedManager::renderFrame(State s, uint32_t tick, uint8_t& r, uint8_t& g, uin
 }
 
 // =====================================================================
-// 태스크 메인 루프
+// Task main loop
 // =====================================================================
 void LedManager::taskLoop(void* arg) {
   s_pixel.begin();
-  s_pixel.show();   // 초기 OFF
+  s_pixel.show();   // initially OFF
 
   uint32_t tickStart = millis();
   const TickType_t frameDelay = pdMS_TO_TICKS(16);   // ~60Hz
@@ -133,7 +133,7 @@ void LedManager::taskLoop(void* arg) {
     uint8_t r, g, b;
     renderFrame(s_state, tick, r, g, b);
 
-    // blink 오버레이 - 진행 중이면 베이스 패턴 덮어씀
+    // blink overlay - if in progress it overrides the base pattern
     if (s_blinkActive) {
       if ((int32_t)(now - s_blinkUntilMs) < 0) {
         r = s_blinkR; g = s_blinkG; b = s_blinkB;
@@ -142,7 +142,7 @@ void LedManager::taskLoop(void* arg) {
       }
     }
 
-    // 전역 밝기 적용 (선형 스케일)
+    // apply the global brightness (linear scale)
     uint8_t br = s_brightness;
     r = (uint16_t)r * br / 255;
     g = (uint16_t)g * br / 255;
@@ -151,7 +151,7 @@ void LedManager::taskLoop(void* arg) {
     s_pixel.setPixelColor(0, s_pixel.Color(r, g, b));
     s_pixel.show();
 
-    // 와치독 heartbeat - LED 태스크가 살아있다는 신호
+    // watchdog heartbeat - signals that the LED task is alive
     Watchdog::heartbeatLed();
 
     vTaskDelay(frameDelay);
@@ -162,13 +162,13 @@ void LedManager::taskLoop(void* arg) {
 // Public API
 // =====================================================================
 void LedManager::begin() {
-  if (s_taskHandle) return;   // 이미 시작됨
+  if (s_taskHandle) return;   // already started
 
-  // NVS에 저장된 밝기 적용 (Settings::begin() 이전에 호출되어도 안전 - 기본값 사용)
+  // Apply the brightness stored in NVS (safe even if called before Settings::begin() - uses the default)
   s_brightness = settings.ledBrightness();
 
-  // 태스크 우선순위는 메인 loop(1)보다 살짝 낮게 - LED는 best-effort
-  // 스택 크기는 NeoPixel show() 호출이 RMT 사용하므로 여유있게
+  // Task priority slightly below the main loop (1) - the LED is best-effort
+  // Generous stack size, since the NeoPixel show() call uses RMT
   BaseType_t ok = xTaskCreatePinnedToCore(
     taskLoop,
     "LedTask",
@@ -176,7 +176,7 @@ void LedManager::begin() {
     nullptr,
     1,                  // priority
     &s_taskHandle,
-    1                   // core 1 (메인 loop은 통상 core 1, 하지만 LED는 짧은 작업이라 OK)
+    1                   // core 1 (the main loop usually runs on core 1, but the LED work is short, so OK)
   );
 
   if (ok != pdPASS) {

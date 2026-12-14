@@ -1,32 +1,32 @@
 // =============================================================================
 // serial_cli.h
-//   CLI 명령 시스템 - {cmd, func, help} 구조체 배열 패턴
-//   - 시리얼(USB-CDC)과 Web Console에서 동일 명령셋 사용
-//   - 출력은 Print& 인자로 추상화 → Serial / WebResponseStream 등 어디든 가능
+//   CLI command system - {cmd, func, help} struct-array pattern
+//   - the same command set is used from Serial (USB-CDC) and the Web Console
+//   - output is abstracted as a Print& argument → Serial / WebResponseStream or anything else
 //
-//   [실행 흐름]
-//     1) Cli::handleSerial() 가 매 loop() 마다 시리얼 입력 누적
-//     2) 개행 감지 시 parseAndDispatch() 호출
-//     3) 명령 토큰화 → CLI_TABLE 검색 → 매칭 함수 호출
+//   [Execution flow]
+//     1) Cli::handleSerial() accumulates serial input on every loop()
+//     2) on a newline it calls parseAndDispatch()
+//     3) tokenise the command → search CLI_TABLE → call the matching function
 //
-//   [확장]
-//     Web Console에서 POST /api/cli body를 그대로 parseAndDispatch() 에 전달
+//   [Extension]
+//     the Web Console passes the POST /api/cli body straight to parseAndDispatch()
 //
-//   책 매핑:
-//     - Ch 13: CLI Commands (시리얼 + 웹 공유)
+//   Book mapping:
+//     - Ch 13: CLI Commands (shared by Serial + Web)
 // =============================================================================
 #pragma once
 
 #include <Arduino.h>
 
-// 전방 선언
+// Forward declaration
 class DevDoorLock;
 
-// CLI 명령 함수 시그니처
-//   argc: 인자 개수 (argv[0]은 명령 자체)
-//   argv: 인자 배열 (NULL terminated 아님, argc로 판단)
-//   out:  출력 스트림 (Serial 또는 Web 응답)
-//   반환값: 0=성공, 음수=오류 (호출자에게 의미 있는 코드)
+// CLI command function signature
+//   argc: number of arguments (argv[0] is the command itself)
+//   argv: argument array (not NULL terminated; use argc)
+//   out:  output stream (Serial or the Web response)
+//   return value: 0=success, negative=error (a code meaningful to the caller)
 typedef int (*CliFunc)(int argc, const char** argv, Print& out);
 
 struct CliCommand {
@@ -37,20 +37,20 @@ struct CliCommand {
 
 class Cli {
 public:
-  // 의존성 주입 - DevDoorLock 인스턴스 연결
+  // Dependency injection - connects the DevDoorLock instance
   static void begin(DevDoorLock* lock);
 
-  // 시리얼 입력 폴링 - main loop()에서 매번 호출
+  // Serial input polling - called on every pass of the main loop()
   static void handleSerial();
 
-  // 명령 라인 파싱 후 실행 (Web Console에서도 호출)
-  // line: 개행 없는 명령 문자열
+  // Parse and run a command line (also called from the Web Console)
+  // line: command string without a newline
   static int parseAndDispatch(const char* line, Print& out);
 
-  // 직접 명령 실행 (테스트/내부용)
+  // Run a command directly (for tests/internal use)
   static int dispatch(int argc, const char** argv, Print& out);
 
-  // 외부 공개 - help 명령에서 테이블 순회 시 사용
+  // Public - used by the help command to walk the table
   static const CliCommand* table();
   static size_t tableSize();
 };

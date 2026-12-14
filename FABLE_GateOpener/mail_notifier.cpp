@@ -13,22 +13,22 @@
 #include <freertos/task.h>
 
 // =====================================================================
-// 상수
+// Constants
 // =====================================================================
 #define NOTIFIER_QUEUE_DEPTH       8
 #define NOTIFIER_TASK_STACK        8192
 #define NOTIFIER_TASK_PRIORITY     1
 #define NOTIFIER_TASK_CORE         0
 
-#define RATE_LIMIT_MS              (30UL * 60UL * 1000UL)   // 30분
-#define RETRY_INTERVAL_MS          30000UL                   // 30초
+#define RATE_LIMIT_MS              (30UL * 60UL * 1000UL)   // 30 min
+#define RETRY_INTERVAL_MS          30000UL                   // 30 s
 #define MAX_RETRIES                3
 
 #define MAIL_SUBJECT_MAX           120
 #define MAIL_BODY_MAX              1024
 
 // =====================================================================
-// 큐 메시지 구조체 - 헤더에 노출 안 함
+// Queue message struct - not exposed in the header
 // =====================================================================
 struct MailMsg {
   Notifier::Event evt;
@@ -37,16 +37,16 @@ struct MailMsg {
 };
 
 // =====================================================================
-// 내부 상태
+// Internal state
 // =====================================================================
 static QueueHandle_t s_queue = nullptr;
 static TaskHandle_t  s_taskHandle = nullptr;
 
-// 이벤트별 마지막 발송 시각 (rate limit)
+// Last send time per event (rate limit)
 static uint32_t s_lastSendMs[Notifier::EVT_COUNT] = {0};
 
 // =====================================================================
-// 이벤트 이름
+// Event names
 // =====================================================================
 const char* Notifier::eventName(Event evt) {
   switch (evt) {
@@ -63,7 +63,7 @@ const char* Notifier::eventName(Event evt) {
 }
 
 // =====================================================================
-// 이벤트 활성화 여부 (사용자 토글)
+// Whether an event is enabled (user toggle)
 // =====================================================================
 bool Notifier::isEventEnabled(Event evt) {
   if (!settings.mailEnabled()) return false;
@@ -71,10 +71,10 @@ bool Notifier::isEventEnabled(Event evt) {
 }
 
 // =====================================================================
-// Rate limit 검사 - true면 차단됨
+// Rate-limit check - true means blocked
 // =====================================================================
 bool Notifier::isRateLimited(Event evt) {
-  // IP_BOOT, IP_CHANGED, TEST는 항상 허용 (사용자 의도 명확)
+  // IP_BOOT, IP_CHANGED and TEST are always allowed (the user's intent is clear)
   if (evt == EVT_IP_BOOT || evt == EVT_IP_CHANGED || evt == EVT_TEST) return false;
 
   uint32_t now = millis();
@@ -84,7 +84,7 @@ bool Notifier::isRateLimited(Event evt) {
 }
 
 // =====================================================================
-// SMTP 실제 발송 (블록 5~10초)
+// Actual SMTP send (blocks 5~10 s)
 // =====================================================================
 bool Notifier::sendNow(Event evt, const String& subject, const String& body) {
   if (WiFi.status() != WL_CONNECTED) {
@@ -92,30 +92,30 @@ bool Notifier::sendNow(Event evt, const String& subject, const String& body) {
     return false;
   }
 
-  // 자격증명 임시 복사 (NVS 변경 중간에 끼면 안전하게)
+  // Temporary copy of the credentials (safe even if an NVS change happens in between)
   String from = settings.mailFrom();
   String pass = settings.mailPass();
   String to   = settings.mailTo();
-  if (to.length() == 0) to = from;   // 수신자 비어있으면 발신자에게
+  if (to.length() == 0) to = from;   // if the recipient is empty, send to the sender
 
   if (from.length() == 0 || pass.length() == 0) {
     LOGE("MAIL", "Cannot send: missing credentials");
     return false;
   }
 
-  // 진단 - SMTP에 전달되는 비밀번호 메타정보 (평문 금지)
+  // Diagnosis - metadata of the password passed to SMTP (no plain text)
   //
-  // [3시점 sum 비교의 마지막 단계]
-  //   메일 비밀번호는 다음 세 시점에서 sum을 출력하여 NVS 흐름을 검증:
-  //     1) 사용자 입력 시점     : portal/web console의 저장 핸들러
-  //     2) 부팅 시 NVS 로드      : Notifier::begin()
-  //     3) SMTP 발송 직전 (여기) : 실제 EMailSender에 전달되는 값
-  //   세 시점의 sum이 모두 일치하면 NVS 영속과 메모리 흐름이 모두 정상.
-  //   불일치하면 어느 단계에서 값이 변형됐는지 격리 가능.
+  // [The last stage of the 3-point sum comparison]
+  //   The mail password's sum is printed at the following three points to verify the NVS flow:
+  //     1) at user input          : the save handler of the portal/web console
+  //     2) NVS load at boot       : Notifier::begin()
+  //     3) right before SMTP send (here) : the value actually passed to EMailSender
+  //   If the sums at all three points match, both NVS persistence and the memory flow are fine.
+  //   If they do not, the stage at which the value was altered can be isolated.
   //
-  // [Gmail 앱 비밀번호 검증 포인트]
-  //   - len이 정확히 16자가 아니면 입력 단계의 공백 미제거 또는 NVS 저장 문제
-  //   - first/last 문자가 공백/제어문자면 입력 오염
+  // [Gmail app password check points]
+  //   - if len is not exactly 16 chars, spaces were not removed at input or there is an NVS storage problem
+  //   - a space/control character at the first/last position means contaminated input
   {
     uint32_t sum = 0;
     for (size_t i = 0; i < pass.length(); i++) sum += (uint8_t)pass[i];
@@ -124,16 +124,16 @@ bool Notifier::sendNow(Event evt, const String& subject, const String& body) {
          pass[0], pass[pass.length() - 1], sum);
   }
 
-  // EMailSender 인스턴스 - 발송마다 새로 생성
-  //   자격증명을 변경하면 다음 발송부터 즉시 반영. (인스턴스를 static으로 유지하면
-  //   변경된 자격증명이 반영 안 되어 인증 실패가 계속될 수 있음)
-  //   생성 비용은 SMTP 연결 자체에 비하면 무시할 수준.
+  // EMailSender instance - created anew for each send
+  //   When the credentials change, it takes effect from the next send. (if the instance were
+  //   kept static, changed credentials might not take effect and authentication could keep failing)
+  //   The creation cost is negligible next to the SMTP connection itself.
   EMailSender sender(from.c_str(), pass.c_str());
 
   EMailSender::EMailMessage msg;
   msg.subject = subject;
   msg.message = body;
-  // 기본값이 HTML이라 \r\n이 무시됨. plain text로 명시하여 줄바꿈 정상 처리
+  // The default is HTML, so \r\n would be ignored. Specify plain text so line breaks work
   msg.mime = MIME_TEXT_PLAIN;
 
   LOGI("MAIL", "Sending event=%s to=%s (subj=%s)",
@@ -153,15 +153,15 @@ bool Notifier::sendNow(Event evt, const String& subject, const String& body) {
 }
 
 // =====================================================================
-// 태스크 메인 루프 - 큐에서 메시지 꺼내 발송 + 재시도
+// Task main loop - take a message from the queue and send it + retry
 // =====================================================================
 void Notifier::taskLoop(void* arg) {
   for (;;) {
     MailMsg msg;
-    // 큐 대기 (무한정) - 메시지 도착 시까지 sleep
+    // wait on the queue (indefinitely) - sleep until a message arrives
     if (xQueueReceive(s_queue, &msg, portMAX_DELAY) != pdTRUE) continue;
 
-    // 발송 시도 (재시도 포함)
+    // send attempt (including retries)
     bool ok = false;
     for (uint8_t attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       ok = sendNow(msg.evt, String(msg.subject), String(msg.body));
@@ -203,22 +203,22 @@ void Notifier::begin() {
     LOGI("MAIL", "Notifier started (mail %s)",
          settings.mailEnabled() ? "ENABLED" : "DISABLED");
 
-    // 진단 - 부팅 시 NVS에서 로드된 메일 자격증명 상태
+    // Diagnosis - state of the mail credentials loaded from NVS at boot
     //
-    // [3시점 sum 비교의 중간 단계]
-    //   세 시점에서 sum을 출력하여 NVS 흐름 검증:
-    //     1) 입력 저장 시점        : portal/web console
-    //     2) 부팅 시 NVS 로드 (여기): NVS에서 영속 데이터 정상 복원되는지
-    //     3) SMTP 발송 직전        : 실제 사용되는 값
+    // [The middle stage of the 3-point sum comparison]
+    //   The sum is printed at three points to verify the NVS flow:
+    //     1) when the input is saved   : portal/web console
+    //     2) NVS load at boot (here)   : whether persistent data is restored correctly from NVS
+    //     3) right before SMTP send    : the value actually used
     //
-    //   세 시점의 sum이 모두 일치하면 NVS 영속이 정상이라는 강한 증거.
-    //   1번과 2번이 다르면 NVS 저장 단계 문제. 2번과 3번이 다르면 메모리
-    //   흐름 문제로 격리 가능.
+    //   If the sums at all three points match, it is strong evidence that NVS persistence is fine.
+    //   If 1 and 2 differ, it is an NVS storage problem. If 2 and 3 differ, it can be
+    //   isolated as a memory-flow problem.
     //
-    // [출력 정보]
-    //   - from : 이메일 주소는 민감도가 낮으므로 평문 출력 (디버깅 편의)
-    //   - pass : 길이/첫끝/체크섬만 (평문 금지)
-    //            Gmail 앱 비밀번호는 16자 고정. len이 다르면 입력 단계 오염
+    // [Output information]
+    //   - from : an email address is not very sensitive, so it is printed in plain text (debugging convenience)
+    //   - pass : only length/first-last/checksum (no plain text)
+    //            a Gmail app password is fixed at 16 chars. A different len means contaminated input
     String from = settings.mailFrom();
     String pass = settings.mailPass();
     LOGI("MAIL", "  from: \"%s\" (len=%u)",
@@ -251,7 +251,7 @@ bool Notifier::send(Event evt, const String& subject, const String& body) {
 
   MailMsg msg;
   msg.evt = evt;
-  // 안전 복사
+  // safe copy
   strlcpy(msg.subject, subject.c_str(), sizeof(msg.subject));
   strlcpy(msg.body,    body.c_str(),    sizeof(msg.body));
 
@@ -264,7 +264,7 @@ bool Notifier::send(Event evt, const String& subject, const String& body) {
 }
 
 bool Notifier::send(Event evt, const String& body) {
-  // 자동 제목 생성
+  // automatic subject
   String subject = "[FABLE GateOpener] ";
   subject += eventName(evt);
   return send(evt, subject, body);
@@ -276,10 +276,10 @@ uint8_t Notifier::queueDepth() {
 }
 
 // =====================================================================
-// 첫 IP 통보 / IP 변경 감지
-//   - 부팅 시 항상 발송 (IP 변경 여부 무관)
-//   - 같은 IP면 EVT_IP_BOOT, 다른 IP면 EVT_IP_CHANGED
-//   - "기기가 살아있다"는 하트비트 + IP 안내 + Web Console 링크 역할
+// First IP notice / IP change detection
+//   - always sent at boot (whether or not the IP changed)
+//   - EVT_IP_BOOT for the same IP, EVT_IP_CHANGED for a different IP
+//   - serves as a "the device is alive" heartbeat + IP notice + Web Console link
 // =====================================================================
 void Notifier::notifyIpAvailable(const IPAddress& ip) {
   if (!settings.mailEnabled()) return;
@@ -287,10 +287,10 @@ void Notifier::notifyIpAvailable(const IPAddress& ip) {
   String ipStr = ip.toString();
   String last = settings.mailLastIp();
 
-  // 이번 IP를 NVS에 기록 (다음 부팅 비교용)
+  // record this IP in NVS (for comparison on the next boot)
   settings.setMailLastIp(ipStr);
 
-  // 이벤트 종류 결정 - 첫 부팅인지, IP 변경됐는지, 같은 IP 재부팅인지
+  // decide the event type - first boot, IP changed, or reboot with the same IP
   Event evt;
   String subject;
   bool ipChanged = (last.length() > 0 && last != ipStr);
@@ -298,87 +298,87 @@ void Notifier::notifyIpAvailable(const IPAddress& ip) {
 
   if (ipChanged) {
     evt = EVT_IP_CHANGED;
-    subject = "[FABLE GateOpener] IP 변경 알림";
+    subject = "[FABLE GateOpener] IP change notice";
   } else {
-    // 첫 부팅이거나 같은 IP 재부팅 - 모두 IP_BOOT로
+    // first boot or reboot with the same IP - both as IP_BOOT
     evt = EVT_IP_BOOT;
-    subject = "[FABLE GateOpener] 부팅 완료 - IP 통보";
+    subject = "[FABLE GateOpener] Boot complete - IP notice";
   }
 
   String body;
   body.reserve(512);
-  body += "FABLE GateOpener 액세서리가 정상 부팅되었습니다.\r\n\r\n";
-  body += "IP 주소     : ";  body += ipStr; body += "\r\n";
+  body += "The FABLE GateOpener accessory has booted normally.\r\n\r\n";
+  body += "IP address  : ";  body += ipStr; body += "\r\n";
   body += "Web Console : http://"; body += ipStr; body += ":8080/\r\n";
   if (ipChanged) {
-    body += "이전 IP     : "; body += last; body += "\r\n";
+    body += "Previous IP : "; body += last; body += "\r\n";
   } else if (firstBoot) {
-    body += "이전 IP     : (첫 부팅)\r\n";
+    body += "Previous IP : (first boot)\r\n";
   } else {
-    body += "이전 IP     : "; body += last; body += " (변경 없음)\r\n";
+    body += "Previous IP : "; body += last; body += " (unchanged)\r\n";
   }
   body += "WiFi SSID   : "; body += WiFi.SSID(); body += "\r\n";
   body += "RSSI        : "; body += String(WiFi.RSSI()); body += " dBm\r\n";
-  body += "펌웨어      : " FW_VERSION " (" FW_BUILD_DATE ")\r\n";
-  body += "마지막 부팅 : "; body += Watchdog::reasonName(Watchdog::lastBootReason()); body += "\r\n";
+  body += "Firmware    : " FW_VERSION " (" FW_BUILD_DATE ")\r\n";
+  body += "Last boot   : "; body += Watchdog::reasonName(Watchdog::lastBootReason()); body += "\r\n";
   body += "\r\n";
-  body += "이 메일은 GateOpener 액세서리가 자동 발송했습니다.\r\n";
-  body += "수신을 원치 않으시면 Web Console > 설정 > 알림 설정에서 끌 수 있습니다.\r\n";
+  body += "This mail was sent automatically by the GateOpener accessory.\r\n";
+  body += "To stop receiving it, turn it off in Web Console > Settings > Email notifications.\r\n";
 
   send(evt, subject, body);
 }
 
 // =====================================================================
-// 비정상 부팅 사유 검사
+// Abnormal boot reason check
 // =====================================================================
 void Notifier::notifyBootReasonIfAbnormal() {
   Watchdog::Reason r = Watchdog::lastBootReason();
 
-  // 정상 사유는 무시
+  // ignore normal reasons
   if (r == Watchdog::REASON_POWER_ON ||
       r == Watchdog::REASON_USER_REBOOT ||
       r == Watchdog::REASON_OTA) {
     return;
   }
 
-  // 비정상 또는 특수 사유
-  String subject = "[FABLE GateOpener] ⚠️ 비정상 재부팅 - ";
+  // abnormal or special reasons
+  String subject = "[FABLE GateOpener] ⚠️ Abnormal reboot - ";
   subject += Watchdog::reasonName(r);
 
   String body;
   body.reserve(400);
-  body += "FABLE GateOpener 액세서리가 비정상 사유로 재부팅되었습니다.\r\n\r\n";
-  body += "재부팅 사유 : "; body += Watchdog::reasonName(r); body += "\r\n";
+  body += "The FABLE GateOpener accessory rebooted for an abnormal reason.\r\n\r\n";
+  body += "Reason      : "; body += Watchdog::reasonName(r); body += "\r\n";
 
-  // 사유별 추가 안내
+  // extra guidance per reason
   if (r == Watchdog::REASON_HW_WDT) {
-    body += "설명        : 하드웨어 와치독이 트리거되었습니다.\r\n";
-    body += "              메인 loop이 응답하지 않은 상태가 감지되었습니다.\r\n";
+    body += "Details     : the hardware watchdog was triggered.\r\n";
+    body += "              The main loop was detected not responding.\r\n";
   } else if (r == Watchdog::REASON_SW_WDT_HANG) {
-    body += "설명        : 소프트웨어 와치독이 hang을 감지했습니다.\r\n";
-    body += "              LED + HomeSpan 둘 다 정지 상태였습니다.\r\n";
+    body += "Details     : the software watchdog detected a hang.\r\n";
+    body += "              Both the LED and HomeSpan had stopped.\r\n";
   } else if (r == Watchdog::REASON_BROWNOUT) {
-    body += "설명        : 전원 전압이 일시적으로 떨어졌습니다.\r\n";
-    body += "              인터폰 노이즈 또는 USB 케이블/어댑터 점검 권장.\r\n";
+    body += "Details     : the supply voltage dropped briefly.\r\n";
+    body += "              Check for intercom noise or the USB cable/adapter.\r\n";
   } else if (r == Watchdog::REASON_PANIC || r == Watchdog::REASON_EXCEPTION) {
-    body += "설명        : 펌웨어 예외/패닉이 발생했습니다.\r\n";
-    body += "              펌웨어 버그 가능성 - Web Console 로그 확인.\r\n";
+    body += "Details     : a firmware exception/panic occurred.\r\n";
+    body += "              Possibly a firmware bug - check the Web Console log.\r\n";
   } else if (r == Watchdog::REASON_WIFI_FAIL) {
-    body += "설명        : WiFi 연결이 영속적으로 실패했습니다.\r\n";
+    body += "Details     : the Wi-Fi connection failed permanently.\r\n";
   } else if (r == Watchdog::REASON_FACTORY) {
-    subject = "[FABLE GateOpener] 공장 초기화 완료";
-    body = "FABLE GateOpener 액세서리가 공장 초기화되었습니다.\r\n\r\n";
-    body += "재설정이 필요하면 캡티브 포털 모드에서 새로 설정하세요.\r\n";
-    body += "WiFi: GateOpener-XXXXXX (오픈 AP)\r\n";
+    subject = "[FABLE GateOpener] Factory reset complete";
+    body = "The FABLE GateOpener accessory has been factory reset.\r\n\r\n";
+    body += "To set it up again, configure it from scratch in captive portal mode.\r\n";
+    body += "WiFi: GateOpener-XXXXXX (open AP)\r\n";
     send(EVT_FACTORY_RESET, subject, body);
     return;
   }
 
   body += "\r\n";
-  body += "조치 권장:\r\n";
-  body += "1. Web Console > 로그 탭에서 시스템 로그 확인\r\n";
-  body += "2. wdt history 명령으로 최근 재부팅 사유 5건 확인\r\n";
-  body += "3. 반복 발생 시 펌웨어 업데이트 또는 HW 점검\r\n";
+  body += "Recommended actions:\r\n";
+  body += "1. Check the system log in Web Console > Log tab\r\n";
+  body += "2. Check the last 5 reboot reasons with the wdt history command\r\n";
+  body += "3. If it keeps happening, update the firmware or inspect the hardware\r\n";
 
   send(EVT_BOOT_ABNORMAL, subject, body);
 }

@@ -1,26 +1,26 @@
 // =============================================================================
 // door_sensor.h
-//   GPIO12에 연결된 자석 reed 센서 입력 처리
+//   Handles the input of the magnetic reed sensor connected to GPIO12
 //
-//   [동작]
-//     - 핀: GPIO12 INPUT_PULLUP
-//     - 자석 가까움 (도어 닫힘) = reed 단락 = LOW
-//     - 자석 멀어짐 (도어 열림) = reed 개방 = pullup → HIGH
+//   [Operation]
+//     - pin: GPIO12 INPUT_PULLUP
+//     - magnet near (door closed) = reed shorted = LOW
+//     - magnet away (door open) = reed open = pull-up → HIGH
 //
-//   [디바운스]
-//     - 새 raw 상태가 SENSOR_DEBOUNCE_MS(100ms) 동안 유지되어야 인정
-//     - 자석 떨림, 진동, 노이즈 흡수
+//   [Debounce]
+//     - a new raw state is accepted only after it holds for SENSOR_DEBOUNCE_MS (100 ms)
+//     - absorbs magnet chatter, vibration and noise
 //
-//   [사용/미사용]
-//     - settings.sensorEnabled() == false면 begin() 호출되지 않음
-//     - 미사용 시 GPIO12는 floating으로 두지 않고 INPUT_PULLUP 안전 상태 유지
+//   [Enabled/disabled]
+//     - if settings.sensorEnabled() == false, begin() is not called
+//     - when unused, GPIO12 is not left floating but kept in the safe INPUT_PULLUP state
 //
-//   [폴링]
-//     - 메인 loop에서 매번 호출 (~수 ms 간격)
-//     - 변화 감지 시 LOGI 자동 출력
+//   [Polling]
+//     - called on every pass of the main loop (~a few ms apart)
+//     - LOGI is output automatically when a change is detected
 //
-//   책 매핑:
-//     - Ch 8: DoorSensor — 자석 reed 디바운스
+//   Book mapping:
+//     - Ch 8: DoorSensor — magnetic reed debounce
 // =============================================================================
 #pragma once
 
@@ -28,26 +28,26 @@
 
 class DoorSensor {
 public:
-  // 센서 사용/미사용 무관하게 호출 가능. 미사용 시 안전 상태로만 둠
+  // Can be called whether or not the sensor is used. When unused it only sets the safe state
   static void begin();
 
-  // 매 메인 loop에서 호출. 디바운스 처리 + 변화 감지
+  // Call on every pass of the main loop. Debounce + change detection
   static void poll();
 
-  // 디바운스된 안정 상태
-  //   true  = 도어 열림 (HIGH 안정)
-  //   false = 도어 닫힘 (LOW 안정)
+  // Debounced stable state
+  //   true  = door open (HIGH stable)
+  //   false = door closed (LOW stable)
   static bool isOpen();
 
-  // 마지막 상태 변화 시각 (millis 기준)
+  // Time of the last state change (millis)
   static uint32_t lastChangeMs();
 
-  // 변화 감지 콜백 등록 (FSM에서 활용)
-  //   isOpen=true: 닫힘→열림
-  //   isOpen=false: 열림→닫힘
+  // Register a change callback (used by the FSM)
+  //   isOpen=true: closed→open
+  //   isOpen=false: open→closed
   using ChangeCallback = void(*)(bool isOpen);
   static void onChange(ChangeCallback cb);
 
-  // 미사용 시 false 반환 - FSM에서 미사용 모드 분기용
+  // Returns false when unused - used by the FSM's unused-mode branch
   static bool isAvailable();
 };

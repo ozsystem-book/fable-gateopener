@@ -9,11 +9,11 @@
 #include "mail_notifier.h"
 
 // =====================================================================
-// HAP Current 값
+// HAP Current values
 // =====================================================================
-//   0 = Unsecured (열림)
-//   1 = Secured   (잠김)
-//   2 = Jammed    (걸림 - 사용자에게 ⚠️)
+//   0 = Unsecured (open)
+//   1 = Secured   (locked)
+//   2 = Jammed    (stuck - ⚠️ to the user)
 //   3 = Unknown
 static constexpr uint8_t HAP_UNSECURED = 0;
 static constexpr uint8_t HAP_SECURED   = 1;
@@ -21,7 +21,7 @@ static constexpr uint8_t HAP_JAMMED    = 2;
 static constexpr uint8_t HAP_UNKNOWN   = 3;
 
 // =====================================================================
-// 생성자
+// Constructor
 // =====================================================================
 DevDoorLock::DevDoorLock() : Service::LockMechanism() {
   _current = new Characteristic::LockCurrentState(HAP_SECURED);
@@ -41,23 +41,23 @@ DevDoorLock::DevDoorLock() : Service::LockMechanism() {
 }
 
 // =====================================================================
-// HAP Current 보고값 갱신 - 상태 → HAP 매핑
+// Update the HAP Current report value - state → HAP mapping
 // =====================================================================
 //
-// 사용자 인지 모델:
-//   "잠김" = 도어 닫혀있고 잠긴 상태 (안심)
-//   "열림" = 도어 열려있거나 잠금 해제됨 (인지해야 함)
-//   "Jammed" = 비정상 (조치 필요)
+// The user's mental model:
+//   "Locked" = door shut and locked (reassuring)
+//   "Unlocked" = door open or unlocked (should be noticed)
+//   "Jammed" = abnormal (action needed)
 //
-// 매핑:
-//   SECURED                → HAP_SECURED   (자물쇠 닫힌 아이콘)
-//   PULSING                → HAP_UNSECURED (펄스 중 = 열리는 중)
-//   UNSECURED              → HAP_UNSECURED (시간 기반 모드)
-//   WAITING_OPEN           → HAP_UNSECURED (열리는 중)
-//   OPEN                   → HAP_UNSECURED (실제로 열려있음)
-//   CLOSING_VERIFY         → HAP_SECURED   (닫혀가는 중 - 미리 잠김 표시)
-//   STUCK_OPEN             → HAP_JAMMED    (⚠️ 비정상)
-//   ERROR_NOT_OPENED       → HAP_SECURED   (안 열렸으니 잠긴 상태)
+// Mapping:
+//   SECURED                → HAP_SECURED   (closed padlock icon)
+//   PULSING                → HAP_UNSECURED (pulsing = opening)
+//   UNSECURED              → HAP_UNSECURED (time-based mode)
+//   WAITING_OPEN           → HAP_UNSECURED (opening)
+//   OPEN                   → HAP_UNSECURED (actually open)
+//   CLOSING_VERIFY         → HAP_SECURED   (closing - show locked early)
+//   STUCK_OPEN             → HAP_JAMMED    (⚠️ abnormal)
+//   ERROR_NOT_OPENED       → HAP_SECURED   (it did not open, so locked)
 void DevDoorLock::updateHapCurrent() {
   uint8_t hapVal = HAP_SECURED;
   switch (_state) {
@@ -79,25 +79,25 @@ void DevDoorLock::updateHapCurrent() {
       break;
   }
 
-  // 변화가 있을 때만 setVal (불필요한 HomeKit notify 방지)
+  // setVal only when something changed (avoids needless HomeKit notifies)
   if (_current->getVal() != hapVal) {
     _current->setVal(hapVal);
   }
 }
 
 // =====================================================================
-// HomeKit Target 변경 수신
+// Receive a HomeKit Target change
 // =====================================================================
 boolean DevDoorLock::update() {
-  // Target=0(Unsecured) 요청 = 도어 열어달라
-  // Target=1(Secured)  요청 = 잠가달라 (모멘터리 시스템에선 의미 없으나 받기는 함)
+  // Target=0 (Unsecured) request = please open the door
+  // Target=1 (Secured)  request = please lock (meaningless on a momentary system, but accepted)
   uint8_t target = _target->getNewVal();
 
   if (target == HAP_UNSECURED) {
     LOGI("LOCK", "[HK] Target=Unsecured (open requested)");
     trigger(SRC_HOMEKIT);
   } else {
-    // Target=Secured. 이미 SECURED면 무시. 진행 중이면 강제 복귀
+    // Target=Secured. Ignore if already SECURED. If in progress, force a return
     LOGI("LOCK", "[HK] Target=Secured (lock requested)");
     forceRelock();
   }
@@ -105,7 +105,7 @@ boolean DevDoorLock::update() {
 }
 
 // =====================================================================
-// 메인 폴링 - 상태별 시간/조건 검사
+// Main polling - per-state time/condition checks
 // =====================================================================
 void DevDoorLock::loop() {
   uint32_t now = millis();
@@ -114,7 +114,7 @@ void DevDoorLock::loop() {
   switch (_state) {
     case ST_PULSING:
       if (elapsed >= settings.pulseMs()) {
-        // 펄스 종료 - 센서 사용 여부에 따라 분기
+        // pulse ended - branch on whether the sensor is used
         relayOff();
         if (DoorSensor::isAvailable()) {
           enterWaitingOpen();
@@ -125,14 +125,14 @@ void DevDoorLock::loop() {
       break;
 
     case ST_UNSECURED:
-      // 센서 미사용 모드 - 시간 만료 시 자동 SECURED
+      // sensor-off mode - automatic SECURED when the time expires
       if (elapsed >= settings.relockMs()) {
         enterSecured();
       }
       break;
 
     case ST_WAITING_OPEN:
-      // 센서 사용 모드 - 펄스 후 N초 안에 안 열리면 ERROR
+      // sensor-on mode - ERROR if it does not open within N s after the pulse
       if (elapsed >= settings.sensorOpenTimeoutMs()) {
         LOGE("LOCK", "Door did not open within %ums - interphone wiring suspected",
              (unsigned)settings.sensorOpenTimeoutMs());
@@ -141,7 +141,7 @@ void DevDoorLock::loop() {
       break;
 
     case ST_OPEN:
-      // 센서 사용 모드 - 너무 오래 열려있으면 STUCK_OPEN
+      // sensor-on mode - STUCK_OPEN if open for too long
       if (elapsed >= settings.sensorStuckTimeoutMs()) {
         LOGE("LOCK", "Door stuck open for %ums - obstruction suspected",
              (unsigned)settings.sensorStuckTimeoutMs());
@@ -150,13 +150,13 @@ void DevDoorLock::loop() {
       break;
 
     case ST_CLOSING_VERIFY:
-      // 1초 동안 닫힘 유지되면 SECURED 인정
+      // accept SECURED once closed is held for 1 s
       if (elapsed >= SENSOR_VERIFY_MS) {
-        // 안정 상태가 여전히 CLOSED인지 다시 확인
+        // check again that the stable state is still CLOSED
         if (!DoorSensor::isOpen()) {
           enterSecured();
         } else {
-          // 다시 열림 → OPEN으로 복귀
+          // opened again → back to OPEN
           LOGI("LOCK", "Closing verify failed - back to OPEN");
           enterOpen();
         }
@@ -164,11 +164,11 @@ void DevDoorLock::loop() {
       break;
 
     case ST_STUCK_OPEN:
-      // 시간 무관 - 센서 변화로만 빠져나감
+      // independent of time - left only by a sensor change
       break;
 
     case ST_ERROR_NOT_OPENED:
-      // 30초 후 자동 SECURED 복귀 (재시도 가능 상태)
+      // automatic return to SECURED after 30 s (ready to retry)
       if (elapsed >= ERROR_RECOVERY_MS) {
         LOGI("LOCK", "Error recovery - back to SECURED for retry");
         enterSecured();
@@ -176,13 +176,13 @@ void DevDoorLock::loop() {
       break;
 
     case ST_SECURED:
-      // 정상 대기 - 센서 사용 모드에서 외부 열림 감지는 onSensorChange에서
+      // normal standby - in sensor-on mode an external opening is detected in onSensorChange
       break;
   }
 }
 
 // =====================================================================
-// 도어 센서 변화 콜백
+// Door sensor change callback
 // =====================================================================
 void DevDoorLock::onSensorChange(bool isOpen) {
   if (!DoorSensor::isAvailable()) return;
@@ -211,16 +211,16 @@ void DevDoorLock::onSensorChange(bool isOpen) {
 
     case ST_CLOSING_VERIFY:
       if (isOpen) {
-        // 안정화 중 다시 열림 → OPEN으로
+        // opened again while settling → to OPEN
         LOGI("LOCK", "Door re-opened during verify");
         enterOpen();
       }
       break;
 
     case ST_SECURED:
-      // 정상 대기 중 도어 열림 감지 → 누군가 안에서 열었거나 외부 침입 가능성
-      // ContactSensor가 별도로 보고하므로 여기서는 LockMechanism은 변경 안 함.
-      // (LockMechanism은 "잠금 메커니즘" 자체의 상태이고, 도어 열림은 별개 개념)
+      // door opening detected during normal standby → someone opened it from inside, or possible intrusion
+      // The ContactSensor reports it separately, so LockMechanism is not changed here.
+      // (LockMechanism is the state of the "locking mechanism" itself; the door being open is a separate concept)
       if (isOpen) {
         LOGI("LOCK", "Door opened externally (manual / sensor-only event)");
       }
@@ -232,10 +232,10 @@ void DevDoorLock::onSensorChange(bool isOpen) {
 }
 
 // =====================================================================
-// 공용 트리거 - CLI/Web/Button/HomeKit 모두 진입
+// Common trigger - the entry point for CLI/Web/Button/HomeKit
 // =====================================================================
 void DevDoorLock::trigger(TriggerSource src) {
-  // 이미 펄스 중이거나 진행 중이면 무시
+  // ignore if already pulsing or in progress
   if (_state != ST_SECURED && _state != ST_ERROR_NOT_OPENED) {
     LOGI("LOCK", "trigger(%s) ignored: already in state=%s",
          triggerSourceName(src), stateName());
@@ -246,23 +246,23 @@ void DevDoorLock::trigger(TriggerSource src) {
 }
 
 // =====================================================================
-// 강제 재잠금 (CLI relock)
+// Forced relock (CLI relock)
 // =====================================================================
 void DevDoorLock::forceRelock() {
-  // 센서 미사용 모드의 UNSECURED만 의미 있음
+  // only meaningful for UNSECURED in sensor-off mode
   if (_state == ST_UNSECURED) {
     LOGI("LOCK", "Force relock requested");
     enterSecured();
   } else if (_state == ST_PULSING) {
     LOGI("LOCK", "Force relock during pulse - completing pulse first");
-    // 펄스는 끝까지 진행. loop()에서 자연 전이.
+    // the pulse runs to the end. loop() makes the natural transition.
   } else {
     LOGI("LOCK", "Force relock ignored: state=%s", stateName());
   }
 }
 
 // =====================================================================
-// 상태 전이 메서드들
+// State transition methods
 // =====================================================================
 void DevDoorLock::enterState(State s, uint32_t durationMs) {
   _state = s;
@@ -280,20 +280,20 @@ void DevDoorLock::enterPulsing(TriggerSource src) {
   LedManager::setState(LedManager::STATE_PULSING);
   enterState(ST_PULSING, settings.pulseMs());
 
-  // HomeKit Target도 Unsecured로 동기화 (Target과 Current 따로 보고)
+  // Sync the HomeKit Target to Unsecured too (Target and Current are reported separately)
   if (_target->getVal() != HAP_UNSECURED) {
     _target->setVal(HAP_UNSECURED);
   }
 }
 
 void DevDoorLock::enterUnsecured() {
-  // 센서 미사용 모드 전용
+  // sensor-off mode only
   LedManager::setState(LedManager::STATE_UNLOCKED);
   enterState(ST_UNSECURED, settings.relockMs());
 }
 
 void DevDoorLock::enterWaitingOpen() {
-  // 센서 사용 모드 - 도어 열림 대기
+  // sensor-on mode - wait for the door to open
   LedManager::setState(LedManager::STATE_UNLOCKED);
   enterState(ST_WAITING_OPEN, settings.sensorOpenTimeoutMs());
 }
@@ -304,25 +304,25 @@ void DevDoorLock::enterOpen() {
 }
 
 void DevDoorLock::enterClosingVerify() {
-  // LED는 UNLOCKED 유지 - 안정화 대기 중이라 아직 IDLE 아님
+  // the LED stays UNLOCKED - still settling, so not IDLE yet
   LedManager::setState(LedManager::STATE_UNLOCKED);
   enterState(ST_CLOSING_VERIFY, SENSOR_VERIFY_MS);
 }
 
 void DevDoorLock::enterStuckOpen() {
   LedManager::setState(LedManager::STATE_ERROR);
-  enterState(ST_STUCK_OPEN, 0);  // 시간 무관
+  enterState(ST_STUCK_OPEN, 0);  // independent of time
 
-  // Gmail 알림 (활성화 시)
-  String body = "현관 도어가 ";
+  // Gmail notice (when enabled)
+  String body = "The entry door has been left open for more than ";
   body += String(settings.sensorStuckTimeoutMs() / 1000);
-  body += "초 이상 열린 상태로 유지되고 있습니다.\r\n\r\n";
-  body += "조치 권장:\r\n";
-  body += "- 현관 도어가 정상적으로 닫혔는지 직접 확인\r\n";
-  body += "- 경첩 또는 도어 락 기구 점검\r\n";
-  body += "- 자석 센서가 위치를 벗어나지 않았는지 점검\r\n";
+  body += " seconds.\r\n\r\n";
+  body += "Recommended actions:\r\n";
+  body += "- Check in person that the entry door has closed properly\r\n";
+  body += "- Inspect the hinges or the door lock mechanism\r\n";
+  body += "- Check that the magnetic sensor has not moved out of position\r\n";
   Notifier::send(Notifier::EVT_DOOR_STUCK,
-                 "[FABLE GateOpener] ⚠️ 도어 장기 개방 감지", body);
+                 "[FABLE GateOpener] ⚠️ Door left open", body);
 }
 
 void DevDoorLock::enterErrorNotOpened() {
@@ -333,7 +333,7 @@ void DevDoorLock::enterErrorNotOpened() {
 void DevDoorLock::enterSecured() {
   relayOff();
   LedManager::setState(LedManager::STATE_IDLE);
-  // Target도 Secured로 동기화 (Current와 별개, 사용자 의도)
+  // Sync the Target to Secured too (separate from Current; the user's intent)
   if (_target->getVal() != HAP_SECURED) {
     _target->setVal(HAP_SECURED);
   }
@@ -341,7 +341,7 @@ void DevDoorLock::enterSecured() {
 }
 
 // =====================================================================
-// 릴레이 직접 제어
+// Direct relay control
 // =====================================================================
 void DevDoorLock::relayOn() {
   digitalWrite(PIN_RELAY, RELAY_ON);
@@ -354,7 +354,7 @@ void DevDoorLock::relayOff() {
 }
 
 // =====================================================================
-// 디버그 헬퍼
+// Debug helpers
 // =====================================================================
 const char* DevDoorLock::stateName() const {
   switch (_state) {
@@ -371,7 +371,7 @@ const char* DevDoorLock::stateName() const {
 }
 
 uint32_t DevDoorLock::remainingMs() const {
-  if (_stateDurationMs == 0) return 0;   // 시간 무관 상태
+  if (_stateDurationMs == 0) return 0;   // a state independent of time
   uint32_t elapsed = millis() - _stateEnteredAt;
   return (elapsed >= _stateDurationMs) ? 0 : (_stateDurationMs - elapsed);
 }

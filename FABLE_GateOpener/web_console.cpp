@@ -1,6 +1,6 @@
 // =============================================================================
 // web_console.cpp
-//   포트 8080 HTTP 서버. 5탭 SPA 골격 + /api/status + /api/log 동작.
+//   HTTP server on port 8080. 5-tab SPA skeleton + /api/status + /api/log working.
 // =============================================================================
 #include "web_console.h"
 #include "app_config.h"
@@ -26,13 +26,13 @@ static WebServer    s_http(WEB_PORT);
 static DevDoorLock* s_lock = nullptr;
 
 // =====================================================================
-// 메인 SPA HTML (다크/라이트 자동 + 수동 토글)
+// Main SPA HTML (automatic dark/light + manual toggle)
 // =====================================================================
-// 5탭 SPA - 모든 탭이 실제 데이터로 채워짐
-// 나머지 탭은 "곧 제공됩니다" placeholder
+// 5-tab SPA - every tab is filled with real data
+// the remaining tabs are a "coming soon" placeholder
 static const char SPA_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
-<html lang="ko" data-theme="auto">
+<html lang="en" data-theme="auto">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -108,7 +108,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 }
 .refresh-info{font-size:11px; color:var(--muted); text-align:right; margin-top:-8px; margin-bottom:8px}
 
-/* 제어 탭 */
+/* Control tab */
 .big-btn{
   width:100%; padding:24px; border-radius:14px; border:none;
   background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #fff));
@@ -141,7 +141,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .status-line.err{background:rgba(220,38,38,.12); color:var(--danger)}
 .note{color:var(--muted); font-size:12px; margin:8px 0 0 0}
 
-/* 로그 탭 */
+/* Log tab */
 .log-toolbar{
   display:flex; align-items:center; gap:12px; flex-wrap:wrap;
   padding-bottom:10px; border-bottom:1px solid var(--border); margin-bottom:10px;
@@ -190,7 +190,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 }
 .chip:hover{background:var(--accent-dim); border-color:var(--accent)}
 
-/* 설정 탭 */
+/* Settings tab */
 .setting-block{margin-top:8px}
 .setting-block label{
   display:block; font-size:12px; color:var(--muted); margin:10px 0 6px;
@@ -222,7 +222,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .primary:hover{filter:brightness(1.1)}
 .primary:disabled{opacity:.5; cursor:not-allowed}
 
-/* 로그 레벨 칩 그룹 */
+/* Log level chip group */
 .chip-group{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
 .chip-btn{
   padding:8px 14px; border-radius:8px; cursor:pointer;
@@ -233,7 +233,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .chip-btn:hover{border-color:var(--accent); color:var(--accent)}
 .chip-btn.active{background:var(--accent); color:#0b1220; border-color:var(--accent); font-weight:600}
 
-/* 초기화 행 */
+/* Reset rows */
 .reset-row{
   display:flex; justify-content:space-between; align-items:center;
   padding:12px 0; border-bottom:1px solid var(--border); gap:12px;
@@ -254,7 +254,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 }
 .danger:hover{background:rgba(220,38,38,.1)}
 
-/* 기기 탭 */
+/* Devices tab */
 .ctrl-list{margin-top:8px}
 .ctrl-item{
   display:flex; justify-content:space-between; align-items:center;
@@ -275,7 +275,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .placeholder.small{padding:20px; font-size:13px}
 .warn.full{width:100%}
 
-/* 도어 센서 + 이메일 알림 */
+/* Door sensor + email notifications */
 .tag-inline{
   display:inline-block; padding:2px 8px; border-radius:4px;
   font-size:10px; font-weight:600; vertical-align:middle; margin-left:8px;
@@ -297,7 +297,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .evt-toggles label input{margin:0; accent-color:var(--accent)}
 @media(max-width:480px){.evt-toggles{grid-template-columns:1fr}}
 
-/* 헬프 펼침 (앱 비밀번호 발급 가이드 등) */
+/* Help expander (app password guide etc.) */
 .help-details{
   margin-top:14px;
   border:1px solid var(--border); border-radius:8px;
@@ -324,7 +324,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 .help-body b{color:var(--fg)}
 .help-body a{
   color:var(--accent); text-decoration:none;
-  word-break:break-all;       /* 모바일에서 긴 URL 줄바꿈 */
+  word-break:break-all;       /* wrap long URLs on mobile */
 }
 .help-body a:hover{text-decoration:underline}
 .help-body code{
@@ -339,13 +339,13 @@ h1{font-size:24px; margin:0 0 2px 0}
   border-radius:4px; color:var(--fg);
 }
 
-/* 카드 내 서브 그룹 라벨 */
+/* Sub-group label inside a card */
 .sub-label{
   display:block; font-size:12px; font-weight:600;
   color:var(--accent); margin-bottom:6px; letter-spacing:.3px;
 }
 
-/* WiFi 스캔 리스트 */
+/* Wi-Fi scan list */
 .wifi-scan-list{
   margin-top:8px; max-height:280px; overflow-y:auto;
 }
@@ -387,43 +387,43 @@ h1{font-size:24px; margin:0 0 2px 0}
 <div class="head">
   <div>
     <h1>FABLE GateOpener</h1>
-    <p class="sub">현관 도어 컨트롤러 · Web Console</p>
+    <p class="sub">Entry door controller · Web Console</p>
   </div>
   <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">🌓</button>
 </div>
 
 <div class="tabs">
-  <div class="tab active" onclick="showTab('status')">상태</div>
-  <div class="tab" onclick="showTab('devices')">기기</div>
-  <div class="tab" onclick="showTab('control')">제어</div>
-  <div class="tab" onclick="showTab('logs')">로그</div>
-  <div class="tab" onclick="showTab('settings')">설정</div>
+  <div class="tab active" onclick="showTab('status')">Status</div>
+  <div class="tab" onclick="showTab('devices')">Devices</div>
+  <div class="tab" onclick="showTab('control')">Control</div>
+  <div class="tab" onclick="showTab('logs')">Log</div>
+  <div class="tab" onclick="showTab('settings')">Settings</div>
 </div>
 
 <div class="panel active" id="panel-status">
-  <div class="refresh-info" id="refreshInfo">자동 갱신 1초</div>
+  <div class="refresh-info" id="refreshInfo">refreshes every 1 s</div>
 
   <div class="card">
-    <h2>도어 상태</h2>
-    <div class="row"><span class="k">현재 상태</span><span class="v" id="lockState">-</span></div>
-    <div class="row"><span class="k">남은 시간</span><span class="v" id="lockRemain">-</span></div>
-    <div class="row"><span class="k">펄스 길이</span><span class="v" id="pulseMs">-</span></div>
-    <div class="row"><span class="k">자동 재잠금</span><span class="v" id="relockMs">-</span></div>
+    <h2>Door status</h2>
+    <div class="row"><span class="k">Current state</span><span class="v" id="lockState">-</span></div>
+    <div class="row"><span class="k">Time left</span><span class="v" id="lockRemain">-</span></div>
+    <div class="row"><span class="k">Pulse length</span><span class="v" id="pulseMs">-</span></div>
+    <div class="row"><span class="k">Auto relock</span><span class="v" id="relockMs">-</span></div>
   </div>
 
   <div class="card">
-    <h2>시스템</h2>
-    <div class="row"><span class="k">펌웨어</span><span class="v" id="fwVer">-</span></div>
-    <div class="row"><span class="k">가동 시간</span><span class="v" id="uptime">-</span></div>
-    <div class="row"><span class="k">현재 시각</span><span class="v" id="ntpNow">-</span></div>
+    <h2>System</h2>
+    <div class="row"><span class="k">Firmware</span><span class="v" id="fwVer">-</span></div>
+    <div class="row"><span class="k">Uptime</span><span class="v" id="uptime">-</span></div>
+    <div class="row"><span class="k">Current time</span><span class="v" id="ntpNow">-</span></div>
     <div class="row"><span class="k">Free Heap</span><span class="v" id="heap">-</span></div>
     <div class="row"><span class="k">Min Heap</span><span class="v" id="minHeap">-</span></div>
-    <div class="row"><span class="k">마지막 부팅 사유</span><span class="v" id="bootReason">-</span></div>
-    <div class="row"><span class="k">부팅 #</span><span class="v" id="bootCount">-</span></div>
+    <div class="row"><span class="k">Last boot reason</span><span class="v" id="bootReason">-</span></div>
+    <div class="row"><span class="k">Boot #</span><span class="v" id="bootCount">-</span></div>
   </div>
 
   <div class="card">
-    <h2>네트워크</h2>
+    <h2>Network</h2>
     <div class="row"><span class="k">WiFi</span><span class="v" id="wifiState">-</span></div>
     <div class="row"><span class="k">SSID</span><span class="v" id="ssid">-</span></div>
     <div class="row"><span class="k">IP</span><span class="v" id="ip">-</span></div>
@@ -432,69 +432,69 @@ h1{font-size:24px; margin:0 0 2px 0}
 
   <div class="card">
     <h2>HomeKit</h2>
-    <div class="row"><span class="k">페어링됨</span><span class="v" id="hapPaired">-</span></div>
-    <div class="row"><span class="k">컨트롤러 수</span><span class="v" id="hapCtrls">-</span></div>
+    <div class="row"><span class="k">Paired</span><span class="v" id="hapPaired">-</span></div>
+    <div class="row"><span class="k">Controllers</span><span class="v" id="hapCtrls">-</span></div>
   </div>
 </div>
 
 <div class="panel" id="panel-devices">
   <div class="card">
-    <h2>Accessory 정보</h2>
-    <div class="row"><span class="k">디스플레이 이름</span><span class="v" id="devName">Hyeongwan-Door</span></div>
-    <div class="row"><span class="k">카테고리</span><span class="v">잠금장치</span></div>
-    <div class="row"><span class="k">펌웨어</span><span class="v" id="devFw">-</span></div>
-    <div class="row"><span class="k">Setup Code</span><span class="v">466-37-726 <span class="tag warn-tag">기본값</span></span></div>
+    <h2>Accessory information</h2>
+    <div class="row"><span class="k">Display name</span><span class="v" id="devName">Hyeongwan-Door</span></div>
+    <div class="row"><span class="k">Category</span><span class="v">Lock</span></div>
+    <div class="row"><span class="k">Firmware</span><span class="v" id="devFw">-</span></div>
+    <div class="row"><span class="k">Setup Code</span><span class="v">466-37-726 <span class="tag warn-tag">default</span></span></div>
   </div>
 
   <div class="card">
-    <h2>페어링된 컨트롤러</h2>
+    <h2>Paired controllers</h2>
     <div id="ctrlList" class="ctrl-list">
-      <div class="placeholder small">로드 중...</div>
+      <div class="placeholder small">Loading...</div>
     </div>
-    <p class="note" id="ctrlNote">컨트롤러 = iPhone, Apple Watch, Apple TV(홈 허브) 등 페어링된 Apple 기기</p>
-    <button class="warn full" onclick="doReset('hap', '모든 페어링을 해제하시겠습니까?\\n홈 앱에서 액세서리가 사라집니다.')" style="margin-top:12px">모든 페어링 해제</button>
+    <p class="note" id="ctrlNote">Controller = a paired Apple device such as an iPhone, Apple Watch or Apple TV (home hub)</p>
+    <button class="warn full" onclick="doReset('hap', 'Remove all pairings?\\nThe accessory will disappear from the Home app.')" style="margin-top:12px">Remove all pairings</button>
   </div>
 
   <div class="card">
-    <h2>주의사항</h2>
+    <h2>Notes</h2>
     <p class="note">
-      개별 컨트롤러만 해제하는 기능은 HomeSpan에서 지원하지 않습니다.<br>
-      특정 사용자만 제거하려면 홈 앱 → 홈 설정 → 사용자에서 제거하세요.<br>
-      그러면 Apple 시스템이 자동으로 해당 컨트롤러의 페어링을 정리합니다.
+      HomeSpan does not support removing individual controllers.<br>
+      To remove a particular user, remove them in Home app → Home Settings → People.<br>
+      The Apple system then cleans up that controller's pairing automatically.
     </p>
   </div>
 </div>
 
 <div class="panel" id="panel-control">
   <div class="card">
-    <h2>도어 제어</h2>
+    <h2>Door control</h2>
     <button class="big-btn" onclick="ctrl('unlock', this)" id="btnUnlock">
       <div class="big-icon">🔓</div>
-      <div class="big-label">수동 도어 오픈</div>
-      <div class="big-sub">HomeKit과 동일한 펄스 트리거</div>
+      <div class="big-label">Manual door open</div>
+      <div class="big-sub">Same pulse trigger as HomeKit</div>
     </button>
     <div class="row-buttons">
-      <button class="secondary" onclick="ctrl('relock', this)">즉시 재잠금</button>
-      <button class="secondary" onclick="ctrl('test_relay', this)">릴레이 테스트 (200ms)</button>
+      <button class="secondary" onclick="ctrl('relock', this)">Relock now</button>
+      <button class="secondary" onclick="ctrl('test_relay', this)">Relay test (200ms)</button>
     </div>
     <div id="ctrlStatus" class="status-line"></div>
   </div>
 
   <div class="card">
-    <h2>현재 설정</h2>
-    <div class="row"><span class="k">펄스 길이</span><span class="v" id="ctrlPulse">-</span></div>
-    <div class="row"><span class="k">자동 재잠금</span><span class="v" id="ctrlRelock">-</span></div>
-    <p class="note">설정 변경은 "설정" 탭에서 가능합니다.</p>
+    <h2>Current settings</h2>
+    <div class="row"><span class="k">Pulse length</span><span class="v" id="ctrlPulse">-</span></div>
+    <div class="row"><span class="k">Auto relock</span><span class="v" id="ctrlRelock">-</span></div>
+    <p class="note">Settings can be changed in the "Settings" tab.</p>
   </div>
 </div>
 
 <div class="panel" id="panel-logs">
   <div class="card">
     <div class="log-toolbar">
-      <label class="toggle"><input type="checkbox" id="logAutoScroll" checked> 자동 스크롤</label>
-      <label class="toggle"><input type="checkbox" id="logPause"> 일시정지</label>
-      <button class="secondary mini" onclick="clearLogView()">지우기</button>
-      <span class="log-info" id="logInfo">seq 0 · 0줄</span>
+      <label class="toggle"><input type="checkbox" id="logAutoScroll" checked> Auto-scroll</label>
+      <label class="toggle"><input type="checkbox" id="logPause"> Pause</label>
+      <button class="secondary mini" onclick="clearLogView()">Clear</button>
+      <span class="log-info" id="logInfo">seq 0 · 0 lines</span>
     </div>
     <pre class="log-view" id="logView"></pre>
   </div>
@@ -503,15 +503,15 @@ h1{font-size:24px; margin:0 0 2px 0}
     <h2>CLI</h2>
     <div class="cli-input">
       <span class="cli-prompt">&gt;</span>
-      <input type="text" id="cliInput" placeholder="명령 입력 (예: status, help, unlock)"
+      <input type="text" id="cliInput" placeholder="Enter a command (e.g. status, help, unlock)"
              autocomplete="off" autocapitalize="off" autocorrect="off"
              onkeydown="handleCliKey(event)">
-      <button class="secondary mini" onclick="runCli()">실행</button>
+      <button class="secondary mini" onclick="runCli()">Run</button>
     </div>
     <div class="cli-hint">
-      <span>↑↓ 이전 명령 · Tab 자동완성</span>
+      <span>↑↓ previous commands · Tab autocomplete</span>
       <span class="quick-cmds">
-        빠른 명령:
+        Quick commands:
         <span class="chip" onclick="quickCli('status')">status</span>
         <span class="chip" onclick="quickCli('wdt status')">wdt status</span>
         <span class="chip" onclick="quickCli('wdt history')">wdt history</span>
@@ -527,71 +527,71 @@ h1{font-size:24px; margin:0 0 2px 0}
 <div class="panel" id="panel-settings">
   <div class="card">
     <h2>WiFi</h2>
-    <div class="row"><span class="k">현재 SSID</span><span class="v" id="setSsid">-</span></div>
+    <div class="row"><span class="k">Current SSID</span><span class="v" id="setSsid">-</span></div>
 
     <div class="setting-block">
       <button class="secondary" onclick="scanWifi()" id="scanBtn" style="margin-top:10px">
-        🔍 주변 WiFi 스캔
+        🔍 Scan nearby Wi-Fi
       </button>
       <div id="wifiScanList" class="wifi-scan-list"></div>
 
-      <label style="margin-top:14px">새 SSID</label>
-      <input type="text" id="newSsid" placeholder="네트워크 이름 (또는 위에서 선택)" autocomplete="off">
-      <label>새 비밀번호</label>
-      <input type="password" id="newPass" placeholder="비밀번호" autocomplete="off">
-      <label class="toggle"><input type="checkbox" onchange="document.getElementById('newPass').type=this.checked?'text':'password'"> 비밀번호 표시</label>
-      <button class="primary" onclick="saveWifi()">변경 후 재부팅</button>
-      <p class="note">변경 후 새 WiFi에 접속을 시도합니다. 실패하면 90초 후 자동으로 캡티브 포털 모드로 진입합니다.</p>
+      <label style="margin-top:14px">New SSID</label>
+      <input type="text" id="newSsid" placeholder="Network name (or pick one above)" autocomplete="off">
+      <label>New password</label>
+      <input type="password" id="newPass" placeholder="Password" autocomplete="off">
+      <label class="toggle"><input type="checkbox" onchange="document.getElementById('newPass').type=this.checked?'text':'password'"> Show password</label>
+      <button class="primary" onclick="saveWifi()">Change and reboot</button>
+      <p class="note">After the change it tries to connect to the new Wi-Fi. If that fails, it enters captive portal mode automatically after 90 seconds.</p>
     </div>
   </div>
 
   <div class="card">
-    <h2>도어 타이밍</h2>
+    <h2>Door timing</h2>
     <div class="setting-block">
-      <label>펄스 길이 <span class="slider-val" id="pulseVal">- ms</span></label>
+      <label>Pulse length <span class="slider-val" id="pulseVal">- ms</span></label>
       <input type="range" id="pulseSlider" min="100" max="2000" step="50"
              oninput="document.getElementById('pulseVal').textContent = this.value + ' ms'"
              onchange="saveConfig('pulse_ms', this.value)">
       <div class="range-marks"><span>100ms</span><span>2000ms</span></div>
 
-      <label>자동 재잠금 <span class="slider-val" id="relockVal">- s</span></label>
+      <label>Auto relock <span class="slider-val" id="relockVal">- s</span></label>
       <input type="range" id="relockSlider" min="1" max="30" step="1"
              oninput="document.getElementById('relockVal').textContent = this.value + ' s'"
              onchange="saveConfig('relock_ms', this.value * 1000)">
-      <div class="range-marks"><span>1초</span><span>30초</span></div>
+      <div class="range-marks"><span>1 s</span><span>30 s</span></div>
     </div>
   </div>
 
   <div class="card">
-    <h2>시간대 (GMT Offset)</h2>
+    <h2>Time zone (GMT Offset)</h2>
     <div class="setting-block">
-      <label>표준시 오프셋 <span class="slider-val" id="gmtVal">-</span></label>
+      <label>Time-zone offset <span class="slider-val" id="gmtVal">-</span></label>
       <select id="gmtSelect" onchange="saveGmtOffset(this.value)"
               style="width:100%;padding:10px;border-radius:8px;margin-top:6px;
                      background:var(--card2,#1a2233);color:inherit;
                      border:1px solid var(--line,#2a3550);font-size:15px">
         <option value="-43200">UTC-12:00</option>
-        <option value="-36000">UTC-10:00 (하와이)</option>
-        <option value="-28800">UTC-08:00 (미 서부)</option>
-        <option value="-18000">UTC-05:00 (미 동부)</option>
-        <option value="0">UTC±00:00 (런던)</option>
-        <option value="3600">UTC+01:00 (중부유럽)</option>
-        <option value="19800">UTC+05:30 (인도)</option>
-        <option value="28800">UTC+08:00 (중국·싱가포르)</option>
-        <option value="32400">UTC+09:00 (한국·일본)</option>
-        <option value="36000">UTC+10:00 (호주 동부)</option>
-        <option value="43200">UTC+12:00 (뉴질랜드)</option>
+        <option value="-36000">UTC-10:00 (Hawaii)</option>
+        <option value="-28800">UTC-08:00 (US West)</option>
+        <option value="-18000">UTC-05:00 (US East)</option>
+        <option value="0">UTC±00:00 (London)</option>
+        <option value="3600">UTC+01:00 (Central Europe)</option>
+        <option value="19800">UTC+05:30 (India)</option>
+        <option value="28800">UTC+08:00 (China · Singapore)</option>
+        <option value="32400">UTC+09:00 (Korea · Japan)</option>
+        <option value="36000">UTC+10:00 (Australia East)</option>
+        <option value="43200">UTC+12:00 (New Zealand)</option>
       </select>
-      <p class="note">로그·메일의 시각 표시에 적용됩니다. 저장 즉시 반영(재부팅 불필요).</p>
-      <p class="note" id="gmtMsg" style="color:var(--accent,#4ade80);visibility:hidden">설정이 완료되었습니다.</p>
+      <p class="note">Applied to the times shown in logs and mails. Takes effect as soon as it is saved (no reboot needed).</p>
+      <p class="note" id="gmtMsg" style="color:var(--accent,#4ade80);visibility:hidden">Setting saved.</p>
     </div>
   </div>
 
   <div class="card">
-    <h2>로그 레벨</h2>
+    <h2>Log level</h2>
 
-    <label class="sub-label">펌웨어 로그 (우리 코드의 LOGI/LOGE 등)</label>
-    <p class="note">평상시 INFO 권장. 문제 진단 시 DEBUG 이상.</p>
+    <label class="sub-label">Firmware log (our code's LOGI/LOGE etc.)</label>
+    <p class="note">INFO recommended normally. DEBUG or higher when diagnosing a problem.</p>
     <div class="chip-group" id="logLvlChips">
       <span class="chip-btn" onclick="setLogLevel(0)" data-lvl="0">0 · NONE</span>
       <span class="chip-btn" onclick="setLogLevel(1)" data-lvl="1">1 · ERR</span>
@@ -601,8 +601,8 @@ h1{font-size:24px; margin:0 0 2px 0}
       <span class="chip-btn" onclick="setLogLevel(5)" data-lvl="5">5 · ALL</span>
     </div>
 
-    <label class="sub-label" style="margin-top:18px">HomeSpan 로그 (라이브러리 페어링/통신)</label>
-    <p class="note">평상시 0 권장. 페어링 디버깅 시 1 또는 2로 일시 상승.<br>즉시 적용되며 재부팅 시에도 유지됩니다.</p>
+    <label class="sub-label" style="margin-top:18px">HomeSpan log (library pairing/communication)</label>
+    <p class="note">0 recommended normally. Raise it temporarily to 1 or 2 when debugging pairing.<br>Applied at once and kept across reboots.</p>
     <div class="chip-group" id="hsLogLvlChips">
       <span class="chip-btn" onclick="setHsLogLevel(0)" data-hslvl="0">0 · Minimal</span>
       <span class="chip-btn" onclick="setHsLogLevel(1)" data-hslvl="1">1 · Basic</span>
@@ -611,151 +611,151 @@ h1{font-size:24px; margin:0 0 2px 0}
   </div>
 
   <div class="card">
-    <h2>LED 밝기</h2>
+    <h2>LED brightness</h2>
     <div class="setting-block">
-      <label>밝기 <span class="slider-val" id="ledVal">- / 255</span></label>
+      <label>Brightness <span class="slider-val" id="ledVal">- / 255</span></label>
       <input type="range" id="ledSlider" min="0" max="255" step="5"
              oninput="document.getElementById('ledVal').textContent = this.value + ' / 255'"
              onchange="saveConfig('led_bright', this.value)">
-      <div class="range-marks"><span>꺼짐</span><span>최대</span></div>
-      <p class="note">즉시 적용됩니다. 야간엔 30~50 권장.</p>
+      <div class="range-marks"><span>Off</span><span>Max</span></div>
+      <p class="note">Applied at once. 30~50 recommended at night.</p>
     </div>
   </div>
 
   <div class="card">
-    <h2>도어 센서 <span class="tag-inline" id="sensorStatus">-</span></h2>
+    <h2>Door sensor <span class="tag-inline" id="sensorStatus">-</span></h2>
     <div class="setting-block">
       <label class="toggle">
-        <input type="checkbox" id="sensorEn" onchange="saveSensorEnabled(this.checked)"> 센서 사용함
+        <input type="checkbox" id="sensorEn" onchange="saveSensorEnabled(this.checked)"> Use the sensor
       </label>
       <p class="note" style="margin-top:8px">
-        ⚠️ 변경 시 재부팅이 필요합니다 (HomeKit DB 변경).<br>
-        활성화 시 GPIO12에 자석 reed 센서가 결선되어 있어야 합니다.
+        ⚠️ A change needs a reboot (it changes the HomeKit database).<br>
+        When enabled, a magnetic reed sensor must be wired to GPIO12.
       </p>
 
       <div id="sensorOptions" style="opacity:.5; pointer-events:none; margin-top:12px">
-        <label>도어 열림 대기 타임아웃 <span class="slider-val" id="sensorOpenVal">- s</span></label>
+        <label>Door-open wait timeout <span class="slider-val" id="sensorOpenVal">- s</span></label>
         <input type="range" id="sensorOpenSlider" min="3" max="60" step="1"
                oninput="document.getElementById('sensorOpenVal').textContent = this.value + ' s'"
                onchange="saveConfig('sensor_open_to', this.value * 1000)">
-        <div class="range-marks"><span>3초</span><span>60초</span></div>
-        <p class="note">펄스 송출 후 도어가 실제로 열리기까지 기다리는 시간. 초과 시 ERROR.</p>
+        <div class="range-marks"><span>3 s</span><span>60 s</span></div>
+        <p class="note">How long to wait for the door to actually open after the pulse. ERROR if exceeded.</p>
 
-        <label>도어 열린 채 머무는 최대 시간 <span class="slider-val" id="sensorStuckVal">- s</span></label>
+        <label>Maximum time the door may stay open <span class="slider-val" id="sensorStuckVal">- s</span></label>
         <input type="range" id="sensorStuckSlider" min="3" max="60" step="1"
                oninput="document.getElementById('sensorStuckVal').textContent = this.value + ' s'"
                onchange="saveConfig('sensor_stuck_to', this.value * 1000)">
-        <div class="range-marks"><span>3초</span><span>60초</span></div>
-        <p class="note">도어가 이 시간 이상 열려있으면 STUCK_OPEN 경고 + 메일 알림.</p>
+        <div class="range-marks"><span>3 s</span><span>60 s</span></div>
+        <p class="note">If the door stays open longer than this, a STUCK_OPEN warning + mail notice.</p>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>이메일 알림 (Gmail SMTP)</h2>
+    <h2>Email notifications (Gmail SMTP)</h2>
     <div class="setting-block">
       <label class="toggle">
-        <input type="checkbox" id="mailEn" onchange="saveConfig('mail_enabled', this.checked ? '1' : '0')"> 메일 알림 사용함
+        <input type="checkbox" id="mailEn" onchange="saveConfig('mail_enabled', this.checked ? '1' : '0')"> Use mail notifications
       </label>
 
-      <label>발신자 메일</label>
+      <label>Sender mail</label>
       <input type="email" id="mailFrom" placeholder="me@gmail.com" autocomplete="off"
              onchange="saveConfig('mail_from', this.value)">
 
-      <label>앱 비밀번호 <span class="slider-val" id="mailPassStatus" style="font-size:11px">-</span></label>
-      <input type="password" id="mailPass" placeholder="새 비밀번호 입력 시에만" autocomplete="off">
-      <label class="toggle"><input type="checkbox" onchange="document.getElementById('mailPass').type=this.checked?'text':'password'"> 비밀번호 표시</label>
-      <button class="secondary mini" onclick="saveMailPass()" style="margin-top:6px">비밀번호 변경</button>
+      <label>App password <span class="slider-val" id="mailPassStatus" style="font-size:11px">-</span></label>
+      <input type="password" id="mailPass" placeholder="Only when entering a new password" autocomplete="off">
+      <label class="toggle"><input type="checkbox" onchange="document.getElementById('mailPass').type=this.checked?'text':'password'"> Show password</label>
+      <button class="secondary mini" onclick="saveMailPass()" style="margin-top:6px">Change password</button>
 
       <details class="help-details">
-        <summary>📖 앱 비밀번호 발급/갱신 방법</summary>
+        <summary>📖 How to issue/renew an app password</summary>
         <div class="help-body">
-          <p><b>1단계: 2단계 인증 켜기 (필수 선행)</b><br>
+          <p><b>Step 1: Turn on 2-Step Verification (required first)</b><br>
           <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">https://myaccount.google.com/signinoptions/twosv</a><br>
-          이미 켜져 있다면 건너뛰세요.</p>
+          Skip this if it is already on.</p>
 
-          <p><b>2단계: 앱 비밀번호 발급 페이지 열기</b><br>
+          <p><b>Step 2: Open the app password page</b><br>
           <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">https://myaccount.google.com/apppasswords</a><br>
-          (검색 시: Google 계정 → 보안 → 앱 비밀번호)</p>
+          (if searching: Google Account → Security → App passwords)</p>
 
-          <p><b>3단계: 새 비밀번호 만들기</b><br>
-          앱 이름: <code>GateOpener-DoorLock</code> (자유롭게)<br>
-          → 16자 비밀번호가 표시됨 (예: <code>abcd efgh ijkl mnop</code>)</p>
+          <p><b>Step 3: Create a new password</b><br>
+          App name: <code>GateOpener-DoorLock</code> (anything you like)<br>
+          → a 16-character password is shown (e.g. <code>abcd efgh ijkl mnop</code>)</p>
 
-          <p><b>4단계: 위 입력란에 붙여넣기</b><br>
-          공백 포함된 채로 붙여넣어도 자동 제거됩니다.<br>
-          → "비밀번호 변경" 버튼 클릭</p>
+          <p><b>Step 4: Paste it into the field above</b><br>
+          Spaces are removed automatically even if you paste it with them.<br>
+          → click the "Change password" button</p>
 
-          <p class="warn-note">⚠️ <b>언제 갱신이 필요한가요?</b></p>
+          <p class="warn-note">⚠️ <b>When does it need renewing?</b></p>
           <ul>
-            <li>Google 계정 비밀번호를 변경했을 때 (자동 폐기됨)</li>
-            <li>2단계 인증을 끄고 다시 켰을 때</li>
-            <li>로그 탭에서 SMTP 535/AUTH 에러가 반복될 때</li>
-            <li>의심스러운 활동으로 Google이 자동 폐기했을 때</li>
+            <li>When you changed your Google account password (revoked automatically)</li>
+            <li>When you turned 2-Step Verification off and on again</li>
+            <li>When SMTP 535/AUTH errors keep appearing in the Log tab</li>
+            <li>When Google revoked it automatically because of suspicious activity</li>
           </ul>
 
-          <p class="warn-note">ℹ️ <b>일반 Gmail 비밀번호 ❌ — 반드시 앱 비밀번호 ⭕</b><br>
-          앱 비밀번호는 메일 발송 권한만 가지므로 노출 시에도 계정은 보호됩니다.<br>
-          분실/도난 시 위 페이지에서 즉시 항목 삭제하세요.</p>
+          <p class="warn-note">ℹ️ <b>Not your normal Gmail password ❌ — always an app password ⭕</b><br>
+          An app password only has permission to send mail, so the account stays protected even if it leaks.<br>
+          If it is lost or stolen, delete the entry on the page above at once.</p>
         </div>
       </details>
 
-      <label>수신자 메일 (비우면 발신자와 동일)</label>
+      <label>Recipient mail (empty = same as sender)</label>
       <input type="email" id="mailTo" placeholder="alert@example.com" autocomplete="off"
              onchange="saveConfig('mail_to', this.value)">
 
-      <button class="primary" onclick="testMail()" id="mailTestBtn" style="margin-top:14px">📧 테스트 메일 발송</button>
+      <button class="primary" onclick="testMail()" id="mailTestBtn" style="margin-top:14px">📧 Send test mail</button>
       <div id="mailTestStatus" class="status-line"></div>
     </div>
 
-    <h2 style="margin-top:20px">알림 이벤트 토글</h2>
-    <p class="note">각 이벤트 종류별로 메일 발송 ON/OFF</p>
+    <h2 style="margin-top:20px">Notification event toggles</h2>
+    <p class="note">Mail ON/OFF for each event type</p>
     <div id="evtToggles" class="evt-toggles">
-      <label><input type="checkbox" data-bit="0" onchange="updateEvtMask()"> 첫 IP 통보</label>
-      <label><input type="checkbox" data-bit="1" onchange="updateEvtMask()"> IP 변경</label>
-      <label><input type="checkbox" data-bit="2" onchange="updateEvtMask()"> 비정상 부팅</label>
-      <label><input type="checkbox" data-bit="3" onchange="updateEvtMask()"> 공장 초기화</label>
-      <label><input type="checkbox" data-bit="4" onchange="updateEvtMask()"> HomeKit 페어링 해제</label>
-      <label><input type="checkbox" data-bit="5" onchange="updateEvtMask()"> 도어 STUCK_OPEN</label>
-      <label><input type="checkbox" data-bit="6" onchange="updateEvtMask()"> Web 비밀번호 변경</label>
-      <label><input type="checkbox" data-bit="7" onchange="updateEvtMask()"> 테스트 메일</label>
+      <label><input type="checkbox" data-bit="0" onchange="updateEvtMask()"> First IP notice</label>
+      <label><input type="checkbox" data-bit="1" onchange="updateEvtMask()"> IP change</label>
+      <label><input type="checkbox" data-bit="2" onchange="updateEvtMask()"> Abnormal boot</label>
+      <label><input type="checkbox" data-bit="3" onchange="updateEvtMask()"> Factory reset</label>
+      <label><input type="checkbox" data-bit="4" onchange="updateEvtMask()"> HomeKit unpairing</label>
+      <label><input type="checkbox" data-bit="5" onchange="updateEvtMask()"> Door STUCK_OPEN</label>
+      <label><input type="checkbox" data-bit="6" onchange="updateEvtMask()"> Web password change</label>
+      <label><input type="checkbox" data-bit="7" onchange="updateEvtMask()"> Test mail</label>
     </div>
   </div>
 
   <div class="card">
-    <h2>고급 / 초기화</h2>
-    <p class="note">신중하게 사용하세요. 모든 동작은 즉시 적용됩니다.</p>
+    <h2>Advanced / Reset</h2>
+    <p class="note">Use with care. Every action takes effect at once.</p>
 
     <div class="reset-row">
       <div>
-        <div class="reset-title">재부팅</div>
-        <div class="reset-desc">설정과 페어링 모두 보존</div>
+        <div class="reset-title">Reboot</div>
+        <div class="reset-desc">Keeps both settings and pairing</div>
       </div>
-      <button class="secondary" onclick="doReset('reboot', '재부팅하시겠습니까?')">재부팅</button>
+      <button class="secondary" onclick="doReset('reboot', 'Reboot now?')">Reboot</button>
     </div>
 
     <div class="reset-row">
       <div>
-        <div class="reset-title">HomeKit 페어링 초기화</div>
-        <div class="reset-desc">모든 컨트롤러 페어링 해제. 홈 앱에서 액세서리 다시 추가 필요.</div>
+        <div class="reset-title">Reset HomeKit pairing</div>
+        <div class="reset-desc">Removes every controller pairing. The accessory must be added again in the Home app.</div>
       </div>
-      <button class="warn" onclick="doReset('hap', 'HomeKit 페어링을 모두 해제하시겠습니까?\\n홈 앱에서 액세서리가 사라집니다.')">페어링 초기화</button>
+      <button class="warn" onclick="doReset('hap', 'Remove all HomeKit pairings?\\nThe accessory will disappear from the Home app.')">Reset pairing</button>
     </div>
 
     <div class="reset-row">
       <div>
-        <div class="reset-title">WiFi 자격증명 초기화</div>
-        <div class="reset-desc">WiFi 설정 삭제. 다음 부팅 시 캡티브 포털 진입.</div>
+        <div class="reset-title">Reset Wi-Fi credentials</div>
+        <div class="reset-desc">Deletes the Wi-Fi settings. Enters the captive portal on the next boot.</div>
       </div>
-      <button class="warn" onclick="doReset('wifi', 'WiFi 설정을 삭제하시겠습니까?\\n캡티브 포털 모드로 진입합니다.')">WiFi 초기화</button>
+      <button class="warn" onclick="doReset('wifi', 'Delete the Wi-Fi settings?\\nIt will enter captive portal mode.')">Reset Wi-Fi</button>
     </div>
 
     <div class="reset-row">
       <div>
-        <div class="reset-title">공장 초기화</div>
-        <div class="reset-desc">설정 + WiFi + 페어링 모두 삭제. 첫 부팅 상태로.</div>
+        <div class="reset-title">Factory reset</div>
+        <div class="reset-desc">Deletes settings + Wi-Fi + pairing. Back to the first-boot state.</div>
       </div>
-      <button class="danger" onclick="doReset('factory', '공장 초기화 하시겠습니까?\\n모든 데이터가 삭제됩니다.\\n이 작업은 되돌릴 수 없습니다.')">공장 초기화</button>
+      <button class="danger" onclick="doReset('factory', 'Factory reset?\\nAll data will be deleted.\\nThis cannot be undone.')">Factory reset</button>
     </div>
   </div>
 </div>
@@ -763,7 +763,7 @@ h1{font-size:24px; margin:0 0 2px 0}
 <div class="foot">FABLE GateOpener · Web Console</div>
 
 <script>
-// ===== 테마 토글 =====
+// ===== Theme toggle =====
 function applyTheme(t){
   document.documentElement.setAttribute('data-theme', t);
   try{ localStorage.setItem('theme', t); }catch(e){}
@@ -781,7 +781,7 @@ try {
   else applyTheme('auto');
 } catch(e){ applyTheme('auto'); }
 
-// ===== 탭 전환 =====
+// ===== Tab switching =====
 function showTab(name){
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -789,7 +789,7 @@ function showTab(name){
   document.getElementById('panel-' + name).classList.add('active');
 }
 
-// ===== 상태 폴링 =====
+// ===== Status polling =====
 function fmtBytes(n){
   if(n < 1024) return n + ' B';
   if(n < 1024*1024) return (n/1024).toFixed(1) + ' KB';
@@ -821,7 +821,7 @@ async function refreshStatus(){
     if(!r.ok) throw 0;
     const d = await r.json();
 
-    // 도어
+    // door
     const stateClass = d.lock.state === 'SECURED' ? 'ok' :
                        d.lock.state === 'PULSING' ? 'warn' : 'err';
     setText('lockState',
@@ -832,21 +832,21 @@ async function refreshStatus(){
     setText('pulseMs', d.lock.pulse_ms + ' ms');
     setText('relockMs', d.lock.relock_ms + ' ms');
 
-    // 시스템
+    // system
     setText('fwVer', d.sys.fw + ' (' + d.sys.build + ')');
     setText('uptime', fmtUptime(d.sys.uptime_sec));
-    setText('ntpNow', d.sys.ntp_synced ? d.sys.now : '동기화 대기 중');
+    setText('ntpNow', d.sys.ntp_synced ? d.sys.now : 'waiting for sync');
     setText('heap', fmtBytes(d.sys.heap));
     setText('minHeap', fmtBytes(d.sys.min_heap));
     setText('bootReason', d.sys.last_boot_reason);
     setText('bootCount', '#' + d.sys.boot_count);
 
-    // 네트워크
+    // network
     if(d.wifi.connected){
-      document.getElementById('wifiState').innerHTML = '<span class="dot ok"></span>연결됨';
+      document.getElementById('wifiState').innerHTML = '<span class="dot ok"></span>connected';
       document.getElementById('wifiState').className = 'v ok';
     } else {
-      document.getElementById('wifiState').innerHTML = '<span class="dot err"></span>끊김';
+      document.getElementById('wifiState').innerHTML = '<span class="dot err"></span>disconnected';
       document.getElementById('wifiState').className = 'v err';
     }
     setText('ssid', d.wifi.ssid || '-');
@@ -857,25 +857,25 @@ async function refreshStatus(){
     const paired = d.hap.controllers > 0;
     document.getElementById('hapPaired').innerHTML =
       '<span class="dot ' + (paired ? 'ok' : 'warn') + '"></span>' +
-      (paired ? '페어링됨' : '미페어링');
+      (paired ? 'paired' : 'not paired');
     document.getElementById('hapPaired').className = 'v ' + (paired ? 'ok' : 'warn');
     setText('hapCtrls', d.hap.controllers);
 
-    // 제어 탭에 펄스/재잠금 시간 동기화
+    // sync the pulse/relock times into the Control tab
     updateCtrlPanel(d);
 
   }catch(e){
-    document.getElementById('refreshInfo').textContent = '⚠️ 통신 실패';
+    document.getElementById('refreshInfo').textContent = '⚠️ communication failed';
   }
 }
 refreshStatus();
 setInterval(refreshStatus, 1000);
 
-// ===== 제어 탭 =====
+// ===== Control tab =====
 async function ctrl(action, btn){
   const s = document.getElementById('ctrlStatus');
   s.className = 'status-line show';
-  s.textContent = '⏳ ' + action + ' 요청 중...';
+  s.textContent = '⏳ ' + action + ': requesting...';
   if(btn) btn.disabled = true;
   try{
     const fd = new FormData();
@@ -884,20 +884,20 @@ async function ctrl(action, btn){
     const d = await r.json();
     if(d.ok){
       s.className = 'status-line show';
-      s.textContent = '✓ ' + action + ' 완료';
+      s.textContent = '✓ ' + action + ' done';
     } else {
       s.className = 'status-line show err';
-      s.textContent = '✗ ' + (d.error || '실패');
+      s.textContent = '✗ ' + (d.error || 'failed');
     }
   } catch(e){
     s.className = 'status-line show err';
-    s.textContent = '✗ 통신 실패';
+    s.textContent = '✗ communication failed';
   }
   if(btn) btn.disabled = false;
   setTimeout(() => { s.className = 'status-line'; }, 3000);
 }
 
-// 제어 탭에 펄스/재잠금 시간 표시 (status 폴링 결과 재활용)
+// Show the pulse/relock times in the Control tab (reuses the status polling result)
 function updateCtrlPanel(d){
   const e1 = document.getElementById('ctrlPulse');
   const e2 = document.getElementById('ctrlRelock');
@@ -905,13 +905,13 @@ function updateCtrlPanel(d){
   if(e2) e2.textContent = d.lock.relock_ms + ' ms';
 }
 
-// ===== 로그 폴링 =====
+// ===== Log polling =====
 let logLastSeq = 0;
 let logLines = [];
 const LOG_MAX_LINES = 500;
 
 function colorClassFor(line){
-  // 라인 내 [LVL] 패턴으로 색상 결정
+  // decide the colour from the [LVL] pattern in the line
   if(line.includes('[ERR]')) return 'log-err';
   if(line.includes('[INF]')) return '';
   if(line.includes('[DBG]')) return 'log-dbg';
@@ -924,7 +924,7 @@ function appendLogLines(lines){
     logLines.push({s: item.s, t: item.t, m: item.m});
     if(item.s > logLastSeq) logLastSeq = item.s;
   }
-  // 메모리 보호 - 클라이언트도 최대 500줄
+  // memory protection - the client also keeps at most 500 lines
   if(logLines.length > LOG_MAX_LINES){
     logLines = logLines.slice(-LOG_MAX_LINES);
   }
@@ -933,7 +933,7 @@ function appendLogLines(lines){
 function renderLog(){
   const view = document.getElementById('logView');
   if(!view) return;
-  // HTML로 렌더 (이스케이프 + 색상 클래스)
+  // render as HTML (escaping + colour classes)
   const html = logLines.map(l => {
     const cls = colorClassFor(l.m);
     const esc = l.m.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -941,7 +941,7 @@ function renderLog(){
   }).join('\n');
   view.innerHTML = html;
 
-  document.getElementById('logInfo').textContent = 'seq ' + logLastSeq + ' · ' + logLines.length + '줄';
+  document.getElementById('logInfo').textContent = 'seq ' + logLastSeq + ' · ' + logLines.length + ' lines';
 
   if(document.getElementById('logAutoScroll').checked){
     view.scrollTop = view.scrollHeight;
@@ -964,18 +964,18 @@ async function pollLog(){
     }
   } catch(e){}
 }
-// 로그 탭이 활성화되어 있을 때만 폴링 (성능 보호)
+// Poll only while the Log tab is active (protects performance)
 let logTimer = null;
 function startLogPolling(){
   if(logTimer) return;
   logTimer = setInterval(pollLog, 1000);
-  pollLog();   // 즉시 1회
+  pollLog();   // once, immediately
 }
 function stopLogPolling(){
   if(logTimer){ clearInterval(logTimer); logTimer = null; }
 }
 
-// 탭 전환 hook - 로그 탭 활성화 시 폴링 시작, 설정/기기 탭 진입 시 데이터 로드
+// Tab-switch hook - start polling when the Log tab is active, load data on entering the Settings/Devices tabs
 const origShowTab = showTab;
 showTab = function(name){
   origShowTab.apply(this, arguments);
@@ -985,7 +985,7 @@ showTab = function(name){
   if(name === 'devices') loadDevices();
 };
 
-// ===== WiFi 스캔 =====
+// ===== Wi-Fi scan =====
 function rssiBars(rssi){
   if(rssi >= -55) return {bars:'●●●●', cls:'strong'};
   if(rssi >= -65) return {bars:'●●●○', cls:'strong'};
@@ -996,8 +996,8 @@ async function scanWifi(){
   const btn = document.getElementById('scanBtn');
   const list = document.getElementById('wifiScanList');
   btn.disabled = true;
-  btn.textContent = '⏳ 스캔 중... (5초)';
-  list.innerHTML = '<div class="wifi-empty"><span class="spinner"></span>주변 네트워크 검색 중...</div>';
+  btn.textContent = '⏳ Scanning... (5 s)';
+  list.innerHTML = '<div class="wifi-empty"><span class="spinner"></span>Searching for nearby networks...</div>';
 
   try{
     const r = await fetch('/api/wifi-scan', {cache:'no-store'});
@@ -1006,17 +1006,17 @@ async function scanWifi(){
     const nets = d.networks || [];
 
     if(nets.length === 0){
-      list.innerHTML = '<div class="wifi-empty">검색된 네트워크가 없습니다.<br>다시 스캔해보세요.</div>';
+      list.innerHTML = '<div class="wifi-empty">No networks found.<br>Try scanning again.</div>';
       btn.disabled = false;
-      btn.textContent = '🔍 다시 스캔';
+      btn.textContent = '🔍 Scan again';
       return;
     }
 
-    // 현재 SSID는 맨 위로 정렬
+    // sort the current SSID to the top
     nets.sort((a, b) => {
       if(a.ssid === cur) return -1;
       if(b.ssid === cur) return 1;
-      return b.rssi - a.rssi;   // RSSI 강한 순
+      return b.rssi - a.rssi;   // strongest RSSI first
     });
 
     list.innerHTML = '';
@@ -1028,22 +1028,22 @@ async function scanWifi(){
         '<span class="wifi-bars ' + r.cls + '">' + r.bars + '</span>' +
         '<span class="wifi-name">' +
           escapeHtml(n.ssid) +
-          (n.ssid === cur ? '<span class="current-mark">현재</span>' : '') +
+          (n.ssid === cur ? '<span class="current-mark">current</span>' : '') +
         '</span>' +
         '<span class="wifi-lock">' + (n.secure ? '🔒' : '') + '</span>';
       div.onclick = () => selectWifi(n.ssid, div);
       list.appendChild(div);
     }
   } catch(e){
-    list.innerHTML = '<div class="wifi-empty">⚠️ 스캔 실패</div>';
+    list.innerHTML = '<div class="wifi-empty">⚠️ Scan failed</div>';
   }
   btn.disabled = false;
-  btn.textContent = '🔍 다시 스캔';
+  btn.textContent = '🔍 Scan again';
 }
 
 function selectWifi(ssid, el){
   document.getElementById('newSsid').value = ssid;
-  // 시각적 피드백
+  // visual feedback
   document.querySelectorAll('.wifi-item').forEach(i => i.classList.remove('selected'));
   el.classList.add('selected');
   document.getElementById('newPass').focus();
@@ -1057,26 +1057,26 @@ function escapeHtml(s){
           .replace(/'/g, '&#039;');
 }
 
-// ===== 기기 탭 =====
+// ===== Devices tab =====
 async function loadDevices(){
-  // 펌웨어 정보는 status에서 가져옴
+  // firmware information comes from status
   try{
     const r = await fetch('/api/status', {cache:'no-store'});
     const d = await r.json();
     document.getElementById('devFw').textContent = d.sys.fw + ' (' + d.sys.build + ')';
   } catch(e){}
 
-  // 페어링된 컨트롤러
+  // paired controllers
   const list = document.getElementById('ctrlList');
-  list.innerHTML = '<div class="placeholder small">로드 중...</div>';
+  list.innerHTML = '<div class="placeholder small">Loading...</div>';
 
   try{
     const r = await fetch('/api/devices', {cache:'no-store'});
     const d = await r.json();
 
     if(d.count === 0){
-      list.innerHTML = '<div class="placeholder small">아직 페어링된 컨트롤러가 없습니다.<br>홈 앱에서 액세서리를 추가하세요.</div>';
-      document.getElementById('ctrlNote').textContent = '미페어링 상태';
+      list.innerHTML = '<div class="placeholder small">No controllers are paired yet.<br>Add the accessory in the Home app.</div>';
+      document.getElementById('ctrlNote').textContent = 'Not paired';
       return;
     }
 
@@ -1090,20 +1090,20 @@ async function loadDevices(){
       div.innerHTML =
         '<div class="ctrl-icon">📱</div>' +
         '<div class="ctrl-info">' +
-          '<div class="name">컨트롤러 #' + (c.slot + 1) + '</div>' +
+          '<div class="name">Controller #' + (c.slot + 1) + '</div>' +
           '<div class="meta">' + c.id + '... · ' + (c.admin ? 'admin' : 'guest') + '</div>' +
         '</div>' +
         adminTag;
       list.appendChild(div);
     }
     document.getElementById('ctrlNote').textContent =
-      '총 ' + d.count + '개 컨트롤러 페어링됨. ID는 처음 8자만 표시(전체 36자).';
+      'Total ' + d.count + ' controller(s) paired. Only the first 8 characters of each ID are shown (36 in full).';
   } catch(e){
-    list.innerHTML = '<div class="placeholder small">⚠️ 로딩 실패</div>';
+    list.innerHTML = '<div class="placeholder small">⚠️ Loading failed</div>';
   }
 }
 
-// ===== 설정 탭 =====
+// ===== Settings tab =====
 async function loadSettings(){
   try{
     const r = await fetch('/api/config', {cache:'no-store'});
@@ -1113,16 +1113,16 @@ async function loadSettings(){
     // WiFi
     document.getElementById('setSsid').textContent = d.wifi_ssid || '-';
 
-    // 슬라이더 - 펄스
+    // slider - pulse
     const ps = document.getElementById('pulseSlider');
     ps.value = d.pulse_ms;
     document.getElementById('pulseVal').textContent = d.pulse_ms + ' ms';
 
-    // 슬라이더 - 재잠금 (저장은 ms, 표시는 초)
+    // slider - relock (stored in ms, shown in seconds)
     const rs = document.getElementById('relockSlider');
     rs.value = Math.round(d.relock_ms / 1000);
     document.getElementById('relockVal').textContent = rs.value + ' s';
-    // 시간대 드롭다운 초기화
+    // initialise the time-zone dropdown
     const gs = document.getElementById('gmtSelect');
     if (gs && d.gmt_off_sec !== undefined) {
       gs.value = String(d.gmt_off_sec);
@@ -1138,21 +1138,21 @@ async function loadSettings(){
       }
     }
 
-    // 슬라이더 - LED
+    // slider - LED
     const ls = document.getElementById('ledSlider');
     ls.value = d.led_bright;
     document.getElementById('ledVal').textContent = d.led_bright + ' / 255';
 
-    // 로그 레벨 칩 활성화 - 펌웨어
+    // activate the log-level chip - firmware
     document.querySelectorAll('#logLvlChips .chip-btn').forEach(c => {
       c.classList.toggle('active', parseInt(c.dataset.lvl) === d.log_level);
     });
-    // HomeSpan 로그 칩 활성화
+    // activate the HomeSpan log chip
     document.querySelectorAll('#hsLogLvlChips .chip-btn').forEach(c => {
       c.classList.toggle('active', parseInt(c.dataset.hslvl) === d.hs_log_level);
     });
 
-    // 도어 센서
+    // door sensor
     const sEn = document.getElementById('sensorEn');
     sEn.checked = d.sensor_enabled;
     const sOpts = document.getElementById('sensorOptions');
@@ -1164,26 +1164,26 @@ async function loadSettings(){
     document.getElementById('sensorStuckSlider').value = Math.round(d.sensor_stuck_to / 1000);
     document.getElementById('sensorStuckVal').textContent = Math.round(d.sensor_stuck_to / 1000) + ' s';
 
-    // 센서 상태 태그
+    // sensor status tag
     const sTag = document.getElementById('sensorStatus');
     if(!d.sensor_enabled){
-      sTag.className = 'tag-inline'; sTag.textContent = '미사용';
+      sTag.className = 'tag-inline'; sTag.textContent = 'not used';
     } else if(!d.sensor_available){
-      sTag.className = 'tag-inline warn'; sTag.textContent = '사용설정/미초기화 (재부팅 필요)';
+      sTag.className = 'tag-inline warn'; sTag.textContent = 'enabled/not initialised (reboot needed)';
     } else {
       sTag.className = 'tag-inline ok';
-      sTag.textContent = d.sensor_is_open ? '동작중 · 도어 열림' : '동작중 · 도어 닫힘';
+      sTag.textContent = d.sensor_is_open ? 'active · door open' : 'active · door closed';
     }
 
-    // 이메일
+    // email
     document.getElementById('mailEn').checked = d.mail_enabled;
     document.getElementById('mailFrom').value = d.mail_from || '';
     document.getElementById('mailTo').value = d.mail_to || '';
     document.getElementById('mailPassStatus').textContent =
-      d.mail_pass_set ? '✓ 저장됨 (변경 시에만 새로 입력)' : '✗ 미설정';
+      d.mail_pass_set ? '✓ saved (enter a new one only to change it)' : '✗ not set';
     document.getElementById('mailPass').value = '';
 
-    // 이벤트 마스크
+    // event mask
     const mask = d.mail_evt_mask || 0;
     document.querySelectorAll('#evtToggles input[data-bit]').forEach(cb => {
       const bit = parseInt(cb.dataset.bit);
@@ -1194,63 +1194,63 @@ async function loadSettings(){
   }
 }
 
-// 도어 센서 토글 - 변경 시 재부팅 안내
+// Door sensor toggle - reboot notice on change
 async function saveSensorEnabled(checked){
   if(!confirm(
-    (checked ? '도어 센서 사용을 활성화하시겠습니까?' : '도어 센서 사용을 비활성화하시겠습니까?') +
-    '\n\n변경 적용을 위해 재부팅됩니다.\nGPIO12에 자석 reed 센서가 결선되어 있어야 합니다.'
+    (checked ? 'Enable the door sensor?' : 'Disable the door sensor?') +
+    '\n\nThe device will reboot to apply the change.\nA magnetic reed sensor must be wired to GPIO12.'
   )){
-    // 취소 - 체크박스 원래대로
+    // cancelled - restore the checkbox
     document.getElementById('sensorEn').checked = !checked;
     return;
   }
   await saveConfig('sensor_enabled', checked ? '1' : '0');
-  // 재부팅 트리거
+  // trigger the reboot
   setTimeout(() => {
     fetch('/api/reset', {method:'POST', body:new URLSearchParams({scope:'reboot'})});
-    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent);font-family:-apple-system,sans-serif">센서 설정 적용 중...<br>약 10초 후 재접속하세요.</div>';
+    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent);font-family:-apple-system,sans-serif">Applying the sensor setting...<br>Reconnect in about 10 seconds.</div>';
   }, 500);
 }
 
-// 메일 앱 비밀번호 변경 (별도 버튼 - 빈값 자동저장 방지)
+// Change the mail app password (separate button - prevents auto-saving an empty value)
 //
-// [Gmail 앱 비밀번호 처리]
-//   Google이 발급하는 앱 비밀번호는 표시 형식 'xxxx xxxx xxxx xxxx' (4자×4묶음
-//   사이 공백 = 공백 포함 19자). 사용자가 화면에서 그대로 복사하면 공백이
-//   섞인 채로 입력됨. 실제 SMTP 인증에는 공백 제외 16자만 사용해야 하므로
-//   입력 단계에서 자동 정제한다.
+// [Gmail app password handling]
+//   The app password Google issues is shown as 'xxxx xxxx xxxx xxxx' (spaces between
+//   4 groups of 4 = 19 chars with spaces). If the user copies it straight from the screen
+//   it is entered with the spaces. Real SMTP authentication must use only the 16 chars
+//   without spaces, so it is cleaned up automatically at input.
 //
-// [사용자 확인 다이얼로그]
-//   - 공백이 감지된 경우: 정제 후 길이를 명시하여 사용자에게 확인 요청
-//   - 공백이 없는 경우: 단순 변경 확인만
-//   둘 다 confirm()으로 사용자 명시적 동의를 받음 (실수로 빈값 저장 방지).
+// [User confirmation dialog]
+//   - if spaces are detected: ask the user to confirm, stating the length after clean-up
+//   - if there are no spaces: just a plain change confirmation
+//   both take the user's explicit consent with confirm() (prevents saving an empty value by mistake).
 async function saveMailPass(){
   let v = document.getElementById('mailPass').value;
   if(v.length === 0){
-    alert('새 비밀번호를 입력하세요');
+    alert('Enter a new password');
     return;
   }
-  // Gmail 앱 비밀번호는 16자. 표시 형식의 공백 자동 제거
+  // a Gmail app password is 16 chars. Remove the spaces of the display format automatically
   const cleaned = v.replace(/\s+/g, '');
   if(cleaned !== v){
     if(!confirm(
-      '입력값에서 공백을 제거하여 저장합니다.\n' +
-      '저장 길이: ' + cleaned.length + '자\n' +
-      '(Gmail 앱 비밀번호는 보통 16자)\n\n계속하시겠습니까?'
+      'Spaces will be removed from the input before saving.\n' +
+      'Saved length: ' + cleaned.length + ' chars\n' +
+      '(a Gmail app password is usually 16 chars)\n\nContinue?'
     )){
       return;
     }
     v = cleaned;
     document.getElementById('mailPass').value = cleaned;
   } else {
-    if(!confirm('앱 비밀번호를 변경하시겠습니까?')) return;
+    if(!confirm('Change the app password?')) return;
   }
   await saveConfig('mail_pass', v);
   document.getElementById('mailPass').value = '';
-  document.getElementById('mailPassStatus').textContent = '✓ 저장됨 (변경 시에만 새로 입력)';
+  document.getElementById('mailPassStatus').textContent = '✓ saved (enter a new one only to change it)';
 }
 
-// 이벤트 마스크 업데이트 - 8개 체크박스를 1바이트로
+// Update the event mask - 8 checkboxes into 1 byte
 function updateEvtMask(){
   let mask = 0;
   document.querySelectorAll('#evtToggles input[data-bit]').forEach(cb => {
@@ -1259,38 +1259,38 @@ function updateEvtMask(){
   saveConfig('mail_evt_mask', mask);
 }
 
-// 테스트 메일
+// Test mail
 async function testMail(){
   const btn = document.getElementById('mailTestBtn');
   const s = document.getElementById('mailTestStatus');
   btn.disabled = true;
   s.className = 'status-line show';
-  s.textContent = '⏳ 메일 발송 큐에 적재 중...';
+  s.textContent = '⏳ Adding to the mail queue...';
   try{
     const r = await fetch('/api/mail-test', {method:'POST'});
     const d = await r.json();
     if(d.ok){
       s.className = 'status-line show';
-      s.textContent = '✓ 큐 적재 완료. 5~10초 후 수신함 확인';
+      s.textContent = '✓ Queued. Check your inbox in 5~10 seconds';
     } else {
       s.className = 'status-line show err';
-      // 영어 에러 메시지 → 한국어 안내
-      let msg = d.error || '실패';
+      // English error message → friendlier guidance
+      let msg = d.error || 'failed';
       if(msg === 'missing credentials'){
-        msg = '발신자 메일 또는 비밀번호가 저장되어 있지 않습니다. 위 필드를 채우고 "비밀번호 변경" 버튼을 누르세요.';
+        msg = 'The sender mail or password is not saved. Fill in the fields above and press the "Change password" button.';
       } else if(msg === 'mail disabled'){
-        msg = '메일 알림이 비활성화 상태입니다. 위 토글을 켜세요.';
+        msg = 'Mail notifications are disabled. Turn on the toggle above.';
       } else if(msg === 'queue full or rate limited'){
-        msg = '메일 큐가 가득 찼거나 잠시 대기 중입니다.';
+        msg = 'The mail queue is full or waiting for a moment.';
       }
       s.textContent = '✗ ' + msg;
     }
   } catch(e){
     s.className = 'status-line show err';
-    s.textContent = '✗ 통신 실패';
+    s.textContent = '✗ communication failed';
   }
   btn.disabled = false;
-  // 에러는 좀 더 오래 보이게 - 사용자가 읽을 시간 필요
+  // keep errors visible a little longer - the user needs time to read them
   setTimeout(() => { s.className = 'status-line'; }, 8000);
 }
 
@@ -1302,23 +1302,23 @@ async function saveConfig(key, value){
     const r = await fetch('/api/config', {method:'POST', body:fd});
     const d = await r.json();
     if(!d.ok){
-      alert('저장 실패: ' + (d.error || '오류'));
-      loadSettings();   // 실패 시 현재값 다시 로드
+      alert('Save failed: ' + (d.error || 'error'));
+      loadSettings();   // on failure, reload the current values
       return false;
     }
     return true;
   } catch(e){
-    alert('통신 실패');
+    alert('Communication failed');
     return false;
   }
 }
 
-// 시간대 저장 — 성공 시 인라인 메시지 표시 (팝업/토스트 없이, 캡티브포털 안전)
+// Save the time zone — on success show an inline message (no popup/toast, safe in the captive portal)
 async function saveGmtOffset(value){
   const msg = document.getElementById('gmtMsg');
   const ok = await saveConfig('gmt_off_sec', value);
   if(ok){
-    // 라벨 갱신
+    // update the label
     const gv = document.getElementById('gmtVal');
     if(gv){
       const off = parseInt(value);
@@ -1354,8 +1354,8 @@ function setHsLogLevel(lvl){
 async function saveWifi(){
   const ssid = document.getElementById('newSsid').value.trim();
   const pass = document.getElementById('newPass').value;
-  if(!ssid){ alert('SSID를 입력하세요'); return; }
-  if(!confirm('WiFi 설정을 변경하고 재부팅하시겠습니까?\n새 WiFi에 연결되지 않으면 90초 후 자동으로 캡티브 포털로 진입합니다.')) return;
+  if(!ssid){ alert('Enter an SSID'); return; }
+  if(!confirm('Change the Wi-Fi settings and reboot?\nIf it cannot connect to the new Wi-Fi, it enters the captive portal automatically after 90 seconds.')) return;
 
   const fd = new FormData();
   fd.append('ssid', ssid);
@@ -1364,13 +1364,13 @@ async function saveWifi(){
     const r = await fetch('/api/wifi', {method:'POST', body:fd});
     const d = await r.json();
     if(d.ok){
-      document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent);font-family:-apple-system,sans-serif">재부팅 중...<br><br>새 WiFi 연결 후 다시 접속하세요.</div>';
+      document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent);font-family:-apple-system,sans-serif">Rebooting...<br><br>Reconnect after it joins the new Wi-Fi.</div>';
     } else {
-      alert('실패: ' + (d.error || ''));
+      alert('Failed: ' + (d.error || ''));
     }
   } catch(e){
-    // 재부팅으로 인한 연결 끊김 = 정상
-    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent)">재부팅 중...</div>';
+    // a disconnect caused by the reboot = normal
+    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent)">Rebooting...</div>';
   }
 }
 
@@ -1381,14 +1381,14 @@ async function doReset(scope, confirmMsg){
   try{
     const r = await fetch('/api/reset', {method:'POST', body:fd});
     document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent);font-family:-apple-system,sans-serif">' +
-      (scope === 'reboot' ? '재부팅 중...' :
-       scope === 'hap' ? 'HomeKit 페어링 해제 중...' :
-       scope === 'wifi' ? 'WiFi 초기화 중... 곧 캡티브 포털로 진입합니다.' :
-       '공장 초기화 중...') +
+      (scope === 'reboot' ? 'Rebooting...' :
+       scope === 'hap' ? 'Removing HomeKit pairings...' :
+       scope === 'wifi' ? 'Resetting Wi-Fi... it will enter the captive portal shortly.' :
+       'Factory resetting...') +
       '</div>';
   } catch(e){
-    // 재부팅으로 인한 연결 끊김 = 정상
-    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent)">처리 중...</div>';
+    // a disconnect caused by the reboot = normal
+    document.body.innerHTML = '<div style="text-align:center;padding:60px;color:var(--accent)">Processing...</div>';
   }
 }
 
@@ -1401,14 +1401,14 @@ async function runCli(){
   const cmd = inp.value.trim();
   if(!cmd) return;
 
-  // 히스토리 추가 (중복 제거)
+  // add to history (removing duplicates)
   if(cliHistory.length === 0 || cliHistory[cliHistory.length-1] !== cmd){
     cliHistory.push(cmd);
     if(cliHistory.length > 50) cliHistory.shift();
   }
   cliHistoryIdx = -1;
 
-  // 로그 영역에 입력 표시
+  // show the input in the log area
   logLines.push({s: 0, t: Date.now(), m: '> ' + cmd});
   renderLog();
 
@@ -1421,7 +1421,7 @@ async function runCli(){
     const r = await fetch('/api/cli', {method:'POST', body:fd});
     const d = await r.json();
     if(d.output){
-      // 출력을 줄 단위로 로그뷰에 추가
+      // append the output to the log view line by line
       const lines = d.output.split(/\r?\n/);
       for(const ln of lines){
         if(ln.length === 0) continue;
@@ -1433,7 +1433,7 @@ async function runCli(){
     }
     renderLog();
   } catch(e){
-    logLines.push({s: 0, t: Date.now(), m: '  [ERR] CLI 통신 실패'});
+    logLines.push({s: 0, t: Date.now(), m: '  [ERR] CLI communication failed'});
     renderLog();
   }
 
@@ -1473,7 +1473,7 @@ function handleCliKey(e){
     return;
   }
   if(e.key === 'Tab'){
-    // 자동완성 - CLI 명령 prefix 매칭
+    // autocompletion - CLI command prefix match
     e.preventDefault();
     const prefix = e.target.value.trim();
     if(!prefix) return;
@@ -1482,7 +1482,7 @@ function handleCliKey(e){
     if(candidates.length === 1){
       e.target.value = candidates[0] + ' ';
     } else if(candidates.length > 1){
-      logLines.push({s: 0, t: Date.now(), m: '  후보: ' + candidates.join(', ')});
+      logLines.push({s: 0, t: Date.now(), m: '  Candidates: ' + candidates.join(', ')});
       renderLog();
     }
   }
@@ -1493,7 +1493,7 @@ function handleCliKey(e){
 )rawliteral";
 
 // =====================================================================
-// JSON 빌더 헬퍼 - 간단한 인라인 작성
+// JSON builder helper - simple inline writing
 // =====================================================================
 static void writeJsonString(Print& p, const char* s) {
   p.print('"');
@@ -1506,23 +1506,23 @@ static void writeJsonString(Print& p, const char* s) {
 }
 
 // =====================================================================
-// 라우트: /
+// Route: /
 // =====================================================================
 static void handleRoot() {
   s_http.send_P(200, "text/html; charset=utf-8", SPA_HTML);
 }
 
 // =====================================================================
-// 라우트: /api/status
+// Route: /api/status
 // =====================================================================
 static void handleApiStatus() {
-  // HomeSpan 페어링 컨트롤러 수는 controllerListBegin/End 공식 API로 정확히 카운트.
-  // (이 함수 후반부의 hap 섹션에서 처리)
+  // The HomeSpan paired-controller count is counted exactly with the official controllerListBegin/End API.
+  // (handled in the hap section later in this function)
 
   String body;
   body.reserve(800);
 
-  // 1. 도어 상태
+  // 1. door state
   body += "{\"lock\":{";
   body += "\"state\":\"";
   body += s_lock ? s_lock->stateName() : "n/a";
@@ -1534,7 +1534,7 @@ static void handleApiStatus() {
   body += String(settings.relockMs());
   body += "},";
 
-  // 2. 시스템
+  // 2. system
   body += "\"sys\":{";
   body += "\"fw\":\"" FW_VERSION "\",";
   body += "\"build\":\"" FW_BUILD_DATE "\",";
@@ -1549,7 +1549,7 @@ static void handleApiStatus() {
   body += "\",\"boot_count\":";
   body += String(Watchdog::bootCount());
 
-  // NTP 시간 동기화 상태
+  // NTP time sync state
   body += ",\"ntp_synced\":";
   body += TimeProvider::isSynced() ? "true" : "false";
   body += ",\"now\":\"";
@@ -1573,8 +1573,8 @@ static void handleApiStatus() {
   body += wc ? String(WiFi.RSSI()) : "0";
   body += "},";
 
-  // 4. HomeKit - 페어링된 컨트롤러 수
-  //    HomeSpan v1.9+ 공식 API: controllerListBegin/End 이터레이터 사용
+  // 4. HomeKit - number of paired controllers
+  //    official HomeSpan v1.9+ API: uses the controllerListBegin/End iterators
   uint8_t controllerCount = 0;
   for (auto it = homeSpan.controllerListBegin();
        it != homeSpan.controllerListEnd(); ++it) {
@@ -1592,7 +1592,7 @@ static void handleApiStatus() {
 }
 
 // =====================================================================
-// 라우트: /api/log?since=N
+// Route: /api/log?since=N
 // =====================================================================
 static void handleApiLog() {
   uint32_t since = 0;
@@ -1600,12 +1600,12 @@ static void handleApiLog() {
     since = (uint32_t)strtoul(s_http.arg("since").c_str(), nullptr, 10);
   }
 
-  // 청크 크기 제한 (메모리 안전)
+  // limit the chunk size (memory safety)
   const size_t MAX_LINES = 80;
 
-  // RingLog::dumpJson 은 Print& 받음. WebServer 응답을 Print&로 쓰려면
-  // 응답 본문을 String으로 빌드하거나, sendContent를 활용해야 함.
-  // 간단하게 String으로 빌드 (라인 80개 * 평균 100B = 8KB - 부담 없음)
+  // RingLog::dumpJson takes a Print&. To write the WebServer response through a Print&,
+  // the response body must be built as a String or sendContent must be used.
+  // Simply build it as a String (80 lines * 100B on average = 8KB - no burden)
   class StringPrint : public Print {
   public:
     String s;
@@ -1625,11 +1625,11 @@ static void handleApiLog() {
 }
 
 // =====================================================================
-// 라우트: /api/devices
-//   페어링된 HomeKit 컨트롤러 목록을 반환.
-//   HomeSpan v1.9+ 공식 API: controllerListBegin/End 이터레이터 사용
+// Route: /api/devices
+//   returns the list of paired HomeKit controllers.
+//   official HomeSpan v1.9+ API: uses the controllerListBegin/End iterators
 //
-//   응답 예:
+//   Example response:
 //     {
 //       "controllers": [
 //         {"slot":0, "id":"E3BDBFA1...", "admin":true},
@@ -1651,11 +1651,11 @@ static void handleApiDevices() {
     if (!first) body += ",";
     first = false;
 
-    // ID는 36바이트 - 앞 8자만 표시 (사용자 식별용 단축형)
+    // the ID is 36 bytes - show only the first 8 chars (short form for identifying the user)
     const uint8_t* id = it->getID();
     char idShort[9];
     for (int i = 0; i < 8; i++) {
-      // ID는 hex char 형태로 저장됨 (UUID 36자, hyphen 포함)
+      // the ID is stored as hex chars (UUID, 36 chars including hyphens)
       idShort[i] = (char)id[i];
     }
     idShort[8] = '\0';
@@ -1678,8 +1678,8 @@ static void handleApiDevices() {
   s_http.sendHeader("Cache-Control", "no-store");
   s_http.send(200, "application/json", body);
 }
-//   GET  - 현재 설정 JSON
-//   POST - 설정 저장 (key=value 단일 또는 다중)
+//   GET  - current settings JSON
+//   POST - save settings (single or multiple key=value)
 // =====================================================================
 static void handleApiConfigGet() {
   String body;
@@ -1692,20 +1692,20 @@ static void handleApiConfigGet() {
   body += ",\"hs_log_level\":"; body += String((int)settings.hsLogLevel());
   body += ",\"led_bright\":"; body += String(settings.ledBrightness());
   body += ",\"web_user\":\""; body += settings.webUser(); body += "\"";
-  // web_pass는 절대 노출하지 않음
+  // web_pass is never exposed
   body += ",\"wifi_ssid\":\""; body += WifiManager::ssid(); body += "\"";
 
-  // 도어 센서
+  // door sensor
   body += ",\"sensor_enabled\":";    body += settings.sensorEnabled() ? "true" : "false";
   body += ",\"sensor_open_to\":";    body += String(settings.sensorOpenTimeoutMs());
   body += ",\"sensor_stuck_to\":";   body += String(settings.sensorStuckTimeoutMs());
   body += ",\"sensor_available\":";  body += DoorSensor::isAvailable() ? "true" : "false";
   body += ",\"sensor_is_open\":";    body += DoorSensor::isOpen() ? "true" : "false";
 
-  // 이메일 알림
+  // email notifications
   body += ",\"mail_enabled\":";      body += settings.mailEnabled() ? "true" : "false";
   body += ",\"mail_from\":\"";       body += settings.mailFrom(); body += "\"";
-  // mail_pass는 절대 노출하지 않음. 설정됐는지 여부만
+  // mail_pass is never exposed. Only whether it is set
   body += ",\"mail_pass_set\":";     body += settings.mailPass().length() > 0 ? "true" : "false";
   body += ",\"mail_to\":\"";         body += settings.mailTo(); body += "\"";
   body += ",\"mail_evt_mask\":";     body += String(settings.mailEventMask());
@@ -1716,7 +1716,7 @@ static void handleApiConfigGet() {
   s_http.send(200, "application/json", body);
 }
 
-// 단일 키 업데이트. body 인자: key, value
+// Single-key update. body arguments: key, value
 static void handleApiConfigPost() {
   if (!s_http.hasArg("key") || !s_http.hasArg("value")) {
     s_http.send(400, "application/json", "{\"ok\":false,\"error\":\"missing key/value\"}");
@@ -1736,7 +1736,7 @@ static void handleApiConfigPost() {
   } else if (key == "gmt_off_sec") {
     ok = settings.setGmtOffsetSec((int32_t)val.toInt());
     if (!ok) err = "out of range (-43200~50400)";
-    else TimeProvider::applyTimezone();   // 재부팅 없이 즉시 반영
+    else TimeProvider::applyTimezone();   // takes effect at once without a reboot
   } else if (key == "log_level") {
     ok = settings.setLogLevel((uint8_t)val.toInt());
     if (!ok) err = "out of range (0~5)";
@@ -1744,10 +1744,10 @@ static void handleApiConfigPost() {
     uint8_t lv = (uint8_t)val.toInt();
     ok = settings.setHsLogLevel(lv);
     if (!ok) err = "out of range (0~2)";
-    else homeSpan.setLogLevel(lv);   // 즉시 반영
+    else homeSpan.setLogLevel(lv);   // takes effect at once
   } else if (key == "led_bright") {
     ok = settings.setLedBrightness((uint8_t)val.toInt());
-    if (ok) LedManager::setBrightness(settings.ledBrightness());   // 즉시 반영
+    if (ok) LedManager::setBrightness(settings.ledBrightness());   // takes effect at once
   } else if (key == "web_user") {
     ok = settings.setWebUser(val);
     if (!ok) err = "length 1~32";
@@ -1755,29 +1755,29 @@ static void handleApiConfigPost() {
     ok = settings.setWebPass(val);
     if (!ok) err = "length 4~64";
     if (ok) {
-      // 보안 알림
-      String body = "FABLE GateOpener Web Console 비밀번호가 변경되었습니다.\r\n\r\n";
-      // 시각 표시: NTP 동기화됐으면 한국 시간, 아니면 uptime
+      // security notice
+      String body = "The FABLE GateOpener Web Console password has been changed.\r\n\r\n";
+      // time display: Korea time if NTP is synced, otherwise uptime
       if (TimeProvider::isSynced()) {
         char ts[24];
         TimeProvider::formatTimestamp(ts, sizeof(ts));
-        body += "변경 시각: ";  body += ts; body += " (KST)\r\n";
+        body += "Changed at : ";  body += ts; body += " (KST)\r\n";
       } else {
-        body += "변경 시각: uptime ";  body += String(millis() / 1000); body += "초\r\n";
+        body += "Changed at : uptime ";  body += String(millis() / 1000); body += " s\r\n";
       }
-      body += "변경 출처: Web Console (IP: ";
+      body += "Changed via: Web Console (IP: ";
       body += s_http.client().remoteIP().toString();
       body += ")\r\n\r\n";
-      body += "본인이 변경한 것이 아니라면 즉시 공장 초기화 후 재설정하세요.\r\n";
+      body += "If you did not make this change, factory reset the device at once and set it up again.\r\n";
       Notifier::send(Notifier::EVT_WEB_PASS_CHG,
-                     "[FABLE GateOpener] Web 비밀번호 변경 알림", body);
+                     "[FABLE GateOpener] Web password change notice", body);
     }
   }
-  // 도어 센서 관련
+  // door sensor related
   else if (key == "sensor_enabled") {
     bool b = (val == "1" || val == "true");
     ok = settings.setSensorEnabled(b);
-    // 변경 즉시 적용은 어려움 - 재부팅 필요. UI에서 안내.
+    // applying the change immediately is difficult - a reboot is needed. The UI explains this.
   } else if (key == "sensor_open_to") {
     ok = settings.setSensorOpenTimeoutMs((uint16_t)val.toInt());
     if (!ok) err = "out of range (3000~60000)";
@@ -1785,7 +1785,7 @@ static void handleApiConfigPost() {
     ok = settings.setSensorStuckTimeoutMs((uint16_t)val.toInt());
     if (!ok) err = "out of range (3000~60000)";
   }
-  // 이메일 알림
+  // email notifications
   else if (key == "mail_enabled") {
     bool b = (val == "1" || val == "true");
     ok = settings.setMailEnabled(b);
@@ -1797,7 +1797,7 @@ static void handleApiConfigPost() {
       if (!ok) err = "too long (max 100)";
     }
   } else if (key == "mail_pass") {
-    // 빈 문자열은 거부 (의도치 않은 클리어 방지). 명시적으로 클리어하려면 1자 이상 입력 후 다른 방법.
+    // an empty string is rejected (prevents an unintended clear). To clear it explicitly, enter 1+ chars and use another method.
     if (val.length() == 0) {
       err = "empty not allowed"; ok = false;
     } else {
@@ -1805,7 +1805,7 @@ static void handleApiConfigPost() {
       if (!ok) err = "too long (max 100)";
     }
   } else if (key == "mail_to") {
-    // 비어도 OK (발신자와 동일하게 사용)
+    // empty is OK (used the same as the sender)
     ok = settings.setMailTo(val);
     if (!ok) err = "too long (max 100)";
   } else if (key == "mail_evt_mask") {
@@ -1827,25 +1827,25 @@ static void handleApiConfigPost() {
   body += "}";
   s_http.send(ok ? 200 : 400, "application/json", body);
 
-  // 보안: 민감 키 값은 로그에 평문 노출 금지 (RingLog → Web 로그탭에 표시되므로)
+  // security: sensitive key values must not be exposed in plain text in the log (RingLog → shown in the Web Log tab)
   //
-  // [민감 키의 진단 정보 출력]
-  //   비밀번호류는 평문을 절대 로그에 남기지 않으면서도, 다음 메타정보를
-  //   출력하여 NVS 흐름 검증을 가능하게 한다:
-  //     - len     : 입력 단계의 길이 (Gmail 앱 비밀번호 = 16자 고정)
-  //     - first/last 문자 : 앞뒤 공백/제어문자 오염 감지
-  //     - sum     : 모든 바이트의 단순 합. 동일성 비교용
+  // [Diagnostic output for sensitive keys]
+  //   Passwords never leave plain text in the log, yet the following metadata is
+  //   printed so that the NVS flow can be verified:
+  //     - len     : length at input (Gmail app password = fixed 16 chars)
+  //     - first/last character : detects leading/trailing space/control-character contamination
+  //     - sum     : simple sum of all bytes. For identity comparison
   //
-  //   이 sum은 다음 시점의 sum과 비교하여 NVS 일관성 검증에 활용:
-  //     1) 저장 시점 (여기)              ← 사용자 입력
-  //     2) 부팅 시 NVS 로드 (mail_notifier.cpp begin)
-  //     3) SMTP 발송 직전 (mail_notifier.cpp sendNow)
-  //   세 시점의 sum이 모두 같으면 NVS 영속이 정상이라는 강력한 증거.
+  //   This sum is compared with the sums at the following points to verify NVS consistency:
+  //     1) at save time (here)              ← user input
+  //     2) NVS load at boot (mail_notifier.cpp begin)
+  //     3) right before the SMTP send (mail_notifier.cpp sendNow)
+  //   If the sums at all three points are the same, it is strong evidence that NVS persistence is fine.
   if (ok) {
     bool sensitive = (key == "web_pass" || key == "mail_pass");
     if (sensitive) {
-      // 진단 - 길이 + 첫끝 + 체크섬만 (평문 금지)
-      //   부팅 후 NVS 로드 시점의 sum과 비교해서 일관성 확인 가능
+      // diagnosis - only length + first/last + checksum (no plain text)
+      //   consistency can be checked by comparing with the sum when NVS is loaded after boot
       uint32_t sum = 0;
       for (size_t i = 0; i < val.length(); i++) sum += (uint8_t)val[i];
       LOGI("WEB", "Config updated: %s=*** len=%u first='%c' last='%c' sum=0x%X",
@@ -1860,8 +1860,8 @@ static void handleApiConfigPost() {
 }
 
 // =====================================================================
-// 라우트: /api/wifi
-//   POST  ssid + pass → WifiManager에 저장 후 재부팅
+// Route: /api/wifi
+//   POST  ssid + pass → save in WifiManager, then reboot
 // =====================================================================
 static void handleApiWifiSave() {
   if (!s_http.hasArg("ssid")) {
@@ -1890,33 +1890,33 @@ static void handleApiWifiSave() {
 }
 
 // =====================================================================
-// 라우트: /api/reset
+// Route: /api/reset
 //   POST  scope=reboot|hap|factory|wifi
 // =====================================================================
 //
-// Web Console에서 트리거하는 리셋/재부팅 동작. scope에 따라 4가지 흐름.
+// Reset/reboot actions triggered from the Web Console. Four flows depending on scope.
 //
-//   reboot  : 단순 재부팅. NVS 변경 없음.
-//   hap     : HomeKit controller 페어링만 해제 (HomeSpan U 명령)
-//             자격증명/settings는 보존. 페어링 정보만 초기화.
-//   wifi    : WiFi 자격증명만 삭제 → 재부팅 시 captive portal 진입
-//   factory : 모든 NVS 영역 초기화 (settings + WiFi + HomeKit 페어링)
+//   reboot  : a plain reboot. No NVS change.
+//   hap     : remove only the HomeKit controller pairings (HomeSpan U command)
+//             credentials/settings are kept. Only the pairing data is reset.
+//   wifi    : delete only the Wi-Fi credentials → enter the captive portal on reboot
+//   factory : reset every NVS area (settings + Wi-Fi + HomeKit pairing)
 //
-// [응답 후 reboot 흐름]
-//   각 분기는 먼저 200 OK 응답을 보내고 client().flush()로 송신 보장한 후
-//   재부팅한다. 클라이언트는 응답을 받은 후 자체적으로 재접속 안내 화면
-//   표시. delay(500)은 client가 응답을 완전히 수신할 시간 확보용.
+// [Reboot flow after the response]
+//   Each branch first sends a 200 OK response, ensures it is transmitted with
+//   client().flush(), then reboots. After receiving the response the client shows its own
+//   reconnect screen. delay(500) gives the client time to receive the response completely.
 //
-// [NVS flush 대기]
-//   각 분기의 NVS 작업 후 reboot 직전에 충분한 flush 대기를 둔다.
-//   부록 H "NVS flush 가이드라인" 참고.
+// [NVS flush wait]
+//   After each branch's NVS work, leave enough flush time right before the reboot.
+//   See Appendix H "NVS flush guidelines".
 static void handleApiReset() {
   String scope = s_http.hasArg("scope") ? s_http.arg("scope") : "";
 
   // -------------------------------------------------------------------
-  // reboot : 단순 재부팅
+  // reboot : a plain reboot
   // -------------------------------------------------------------------
-  // NVS 변경 없음. 즉시 응답 후 재부팅. 일반적인 "재시작" 버튼 동작.
+  // no NVS change. Respond at once, then reboot. The ordinary "restart" button behaviour.
   if (scope == "reboot") {
     s_http.send(200, "application/json", "{\"ok\":true,\"action\":\"reboot\"}");
     s_http.client().flush();
@@ -1926,70 +1926,70 @@ static void handleApiReset() {
   }
 
   // -------------------------------------------------------------------
-  // hap : HomeKit controller 페어링 해제 (자격증명 보존)
+  // hap : remove the HomeKit controller pairings (credentials kept)
   // -------------------------------------------------------------------
-  // HomeSpan 'U' 명령은 controller(아이폰 등) 페어링 정보만 삭제하고
-  // 액세서리 자체 자격증명은 유지한다. 'X' 명령(전체 reset)보다 가벼움.
-  // 사용 케이스: 홈 앱에서 액세서리를 잘못 추가했거나 다른 집으로 옮길 때.
+  // The HomeSpan 'U' command deletes only the controller (iPhone etc.) pairing data and
+  // keeps the accessory's own credentials. Lighter than the 'X' command (full reset).
+  // Use case: the accessory was added wrongly in the Home app, or it is moving to another home.
   //
-  // 알림 메일을 재부팅 전에 큐에 적재 (실제 송신은 백그라운드 task가 수행)
+  // queue the notice mail before the reboot (the actual sending is done by the background task)
   if (scope == "hap") {
     LOGI("WEB", "HomeKit pairing reset requested");
-    // 알림은 재부팅 전에 발송 - 큐에만 적재되므로 즉시 리턴
+    // the notice is sent before the reboot - it is only queued, so it returns at once
     Notifier::send(Notifier::EVT_HAP_UNPAIR,
-                   "[FABLE GateOpener] HomeKit 페어링 모두 해제",
-                   "Web Console에서 HomeKit 페어링이 모두 해제되었습니다.\r\n"
-                   "홈 앱에서 액세서리를 다시 추가하세요.");
+                   "[FABLE GateOpener] All HomeKit pairings removed",
+                   "All HomeKit pairings were removed from the Web Console.\r\n"
+                   "Add the accessory again in the Home app.");
     s_http.send(200, "application/json", "{\"ok\":true,\"action\":\"hap_unpair\"}");
     s_http.client().flush();
     delay(500);
-    homeSpan.processSerialCommand("U");   // U는 controller만 삭제 (X보다 가벼움)
-    delay(1000);                          // HomeSpan NVS flush 대기
+    homeSpan.processSerialCommand("U");   // U deletes only the controllers (lighter than X)
+    delay(1000);                          // wait for HomeSpan's NVS flush
     Watchdog::requestReboot(Watchdog::REASON_USER_REBOOT);
     return;
   }
 
   // -------------------------------------------------------------------
-  // wifi : WiFi 자격증명만 삭제 → captive portal 진입
+  // wifi : delete only the Wi-Fi credentials → enter the captive portal
   // -------------------------------------------------------------------
-  // settings와 HomeKit 페어링은 보존. 라우터 PW가 바뀌었거나 새 라우터로
-  // 옮길 때 사용. 같은 라우터에 다시 연결되면 페어링 그대로 유지되어
-  // 사용자 추가 작업 없이 즉시 정상 동작.
+  // settings and HomeKit pairing are kept. Use it when the router PW changed or you
+  // move to a new router. When it reconnects to the same router the pairing is kept,
+  // so it works normally at once with no extra steps for the user.
   if (scope == "wifi") {
     LOGI("WEB", "WiFi credentials reset requested");
     s_http.send(200, "application/json", "{\"ok\":true,\"action\":\"wifi_reset\"}");
     s_http.client().flush();
     delay(500);
     WifiManager::clearCredentials();
-    delay(800);                           // NVS flush 대기 (단일 namespace 2회 remove)
+    delay(800);                           // NVS flush wait (two removes in one namespace)
     Watchdog::requestReboot(Watchdog::REASON_USER_REBOOT);
     return;
   }
 
   // -------------------------------------------------------------------
-  // factory : 모든 NVS 영역 초기화 (boot_button 10초+ 누름과 동일)
+  // factory : reset every NVS area (same as holding boot_button for 10 s+)
   // -------------------------------------------------------------------
-  // 다음 데이터를 모두 삭제:
-  //   - settings    : 펄스 시간, relock 시간, 메일 자격증명, web 비밀번호
-  //   - WiFi 자격증명: SSID/PW
-  //   - HomeSpan    : HomeKit 페어링 정보 + HomeSpan 자체 NVS 자격증명
+  // Deletes all of the following:
+  //   - settings    : pulse time, relock time, mail credentials, web password
+  //   - Wi-Fi creds : SSID/PW
+  //   - HomeSpan    : HomeKit pairing data + HomeSpan's own NVS credentials
   //
-  // [NVS flush 단계별 대기]
-  //   여러 NVS write를 연속으로 수행한 후 reboot이 들어오므로 각 단계 사이
-  //   에도 flush 대기 필요. boot_button.cpp의 factory reset 분기와 동일한
-  //   패턴 (3진입점 일관성). 부록 H "NVS flush 가이드라인" 참고.
+  // [Step-by-step NVS flush waits]
+  //   Several NVS writes are performed in a row before the reboot, so a flush wait is
+  //   needed between the steps too. The same pattern as the factory reset branch of
+  //   boot_button.cpp (consistency across the 3 entry points). See Appendix H "NVS flush guidelines".
   if (scope == "factory") {
     LOGI("WEB", "Factory reset requested");
     s_http.send(200, "application/json", "{\"ok\":true,\"action\":\"factory\"}");
     s_http.client().flush();
     delay(500);
-    // NVS 작업을 단계별로 수행 - 각 단계 사이에 flush 대기 필요
+    // perform the NVS operations step by step - a flush wait is needed between steps
     settings.resetToDefaults();
     delay(500);
     WifiManager::clearCredentials();
     delay(500);
-    homeSpan.processSerialCommand("X");   // 페어링도 모두 삭제 (대규모 NVS)
-    delay(1500);                          // HomeSpan NVS 작업 완료 대기
+    homeSpan.processSerialCommand("X");   // delete all pairings too (large NVS job)
+    delay(1500);                          // wait for HomeSpan's NVS work to finish
     Watchdog::requestReboot(Watchdog::REASON_FACTORY);
     return;
   }
@@ -1999,9 +1999,9 @@ static void handleApiReset() {
 }
 
 // =====================================================================
-// 라우트: /api/mail-test
-//   테스트 메일 발송. 활성화 + 자격증명 있을 때만.
-//   발송은 비동기(큐) - 즉시 리턴
+// Route: /api/mail-test
+//   sends a test mail. Only when enabled + credentials present.
+//   sending is asynchronous (queue) - returns at once
 // =====================================================================
 static void handleApiMailTest() {
   if (!settings.mailEnabled()) {
@@ -2015,22 +2015,22 @@ static void handleApiMailTest() {
     return;
   }
 
-  String body = "이것은 FABLE GateOpener의 테스트 메일입니다.\r\n\r\n";
+  String body = "This is a test mail from FABLE GateOpener.\r\n\r\n";
   if (TimeProvider::isSynced()) {
     char ts[24];
     TimeProvider::formatTimestamp(ts, sizeof(ts));
-    body += "발신 시각: ";  body += ts; body += " (KST)\r\n";
+    body += "Sent at   : ";  body += ts; body += " (KST)\r\n";
   } else {
-    body += "발신 시각: uptime ";  body += String(millis() / 1000); body += "초\r\n";
+    body += "Sent at   : uptime ";  body += String(millis() / 1000); body += " s\r\n";
   }
-  body += "펌웨어    : " FW_VERSION "\r\n";
+  body += "Firmware  : " FW_VERSION "\r\n";
   body += "Free Heap : ";
   body += String(ESP.getFreeHeap() / 1024);
   body += " KB\r\n\r\n";
-  body += "이 메일을 받으셨다면 SMTP 설정이 정상 동작 중입니다.\r\n";
+  body += "If you received this mail, the SMTP settings are working.\r\n";
 
   bool queued = Notifier::send(Notifier::EVT_TEST,
-                                "[FABLE GateOpener] 테스트 메일", body);
+                                "[FABLE GateOpener] Test mail", body);
 
   String resp = "{\"ok\":";
   resp += queued ? "true" : "false";
@@ -2040,11 +2040,11 @@ static void handleApiMailTest() {
 }
 
 // =====================================================================
-// 라우트: /api/wifi-scan
-//   주변 WiFi 네트워크를 스캔하여 JSON 배열로 반환.
-//   동기 스캔 (5초 정도 블록). 메인 loop 영향 있으나 와치독 임계값(30초) 내.
+// Route: /api/wifi-scan
+//   scans nearby Wi-Fi networks and returns them as a JSON array.
+//   synchronous scan (blocks about 5 s). It affects the main loop but stays within the watchdog threshold (30 s).
 //
-//   응답 예:
+//   Example response:
 //     {
 //       "ok": true,
 //       "current": "WOO&YOON 5.1",
@@ -2058,7 +2058,7 @@ static void handleApiMailTest() {
 static void handleApiWifiScan() {
   LOGI("WEB", "WiFi scan requested");
 
-  // 동기 스캔 (block ~5s)
+  // synchronous scan (block ~5s)
   int n = WiFi.scanNetworks(false /*async*/, false /*show hidden*/);
 
   String body;
@@ -2068,11 +2068,11 @@ static void handleApiWifiScan() {
   body += "\",\"networks\":[";
 
   if (n > 0) {
-    // RSSI 강한 순으로 표시 (scanNetworks 결과는 이미 RSSI 정렬되어 옴)
+    // shown strongest RSSI first (the scanNetworks results already come sorted by RSSI)
     for (int i = 0; i < n; i++) {
       if (i > 0) body += ",";
       body += "{\"ssid\":\"";
-      // SSID에 따옴표/역슬래시 들어갈 수 있으므로 escape
+      // the SSID may contain quotes/backslashes, so escape them
       String s = WiFi.SSID(i);
       String esc = "";
       for (size_t k = 0; k < s.length(); k++) {
@@ -2091,21 +2091,21 @@ static void handleApiWifiScan() {
 
   body += "]}";
 
-  // 스캔 결과 메모리 해제
+  // free the scan result memory
   WiFi.scanDelete();
 
   s_http.sendHeader("Cache-Control", "no-store");
   s_http.send(200, "application/json", body);
 }
 
-// 알 수 없는 경로 - 캡티브 감지 등 무시하고 404
+// Unknown path - ignore captive detection etc. and return 404
 static void handleNotFound() {
   s_http.send(404, "text/plain", "Not Found");
 }
 
 // =====================================================================
-// 라우트: /api/control
-//   POST body 또는 query: action=unlock|relock|test_relay
+// Route: /api/control
+//   POST body or query: action=unlock|relock|test_relay
 // =====================================================================
 static void handleApiControl() {
   if (!s_lock) {
@@ -2126,7 +2126,7 @@ static void handleApiControl() {
     return;
   }
   if (action == "test_relay") {
-    // 짧은 펄스만 - HomeKit 상태 변화 없이 릴레이 회로 검증
+    // short pulse only - verifies the relay circuit without changing the HomeKit state
     LOGI("WEB", "Test relay pulse 200ms (no HomeKit state change)");
     digitalWrite(PIN_RELAY, RELAY_ON);
     delay(200);
@@ -2140,9 +2140,9 @@ static void handleApiControl() {
 }
 
 // =====================================================================
-// 라우트: /api/cli
+// Route: /api/cli
 //   POST body: cmd=<command line>
-//   응답: { ok, output: "...", code: 0 }
+//   Response: { ok, output: "...", code: 0 }
 // =====================================================================
 static void handleApiCli() {
   if (!s_http.hasArg("cmd")) {
@@ -2156,7 +2156,7 @@ static void handleApiCli() {
     return;
   }
 
-  // CLI 출력을 포착할 String 기반 Print
+  // String-based Print that captures the CLI output
   class StringPrint : public Print {
   public:
     String s;
@@ -2172,7 +2172,7 @@ static void handleApiCli() {
 
   int code = Cli::parseAndDispatch(cmd.c_str(), sp);
 
-  // JSON 출력 - output 필드는 raw string이므로 이스케이프 필요
+  // JSON output - the output field is a raw string, so it needs escaping
   String json;
   json.reserve(sp.s.length() + 64);
   json += "{\"ok\":";
@@ -2226,5 +2226,5 @@ void WebConsole::poll() {
 }
 
 uint8_t WebConsole::clientCount() {
-  return 0;   // WebServer는 connectionless. 의미 없으나 인터페이스 유지
+  return 0;   // WebServer is connectionless. Meaningless, but keeps the interface
 }

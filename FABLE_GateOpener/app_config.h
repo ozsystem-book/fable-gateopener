@@ -1,12 +1,12 @@
 // =============================================================================
 // app_config.h
-//   FABLE GateOpener 펌웨어 전역 설정
-//   - 핀맵, 타이밍 기본값, NVS 키 네임스페이스
-//   - 런타임 변경 가능한 값은 Settings 클래스에서 NVS로 영속화 (app_config.cpp)
-//   - 빌드타임 고정값은 #define
+//   Global settings of the FABLE GateOpener firmware
+//   - pin map, timing defaults, NVS key namespaces
+//   - values changeable at run time are persisted to NVS by the Settings class (app_config.cpp)
+//   - values fixed at build time are #defines
 //
-//   책 매핑:
-//     - Ch 2: 개발 환경과 준비물 (FW_VERSION 등 상수)
+//   Book mapping:
+//     - Ch 2: development environment and materials (constants such as FW_VERSION)
 //     - Ch 10: Settings + NVS Preferences
 // =============================================================================
 #pragma once
@@ -14,91 +14,91 @@
 #include <Arduino.h>
 
 // =====================================================================
-// 펌웨어 메타
+// Firmware metadata
 // =====================================================================
 #define FW_NAME        "GateOpener"
-#define FW_VERSION     "1.2.6"   // SNTP 직접 init(esp_sntp_*)+setenv/tzset 선적용, 표시 TZ 비의존
+#define FW_VERSION     "1.2.6"   // direct SNTP init (esp_sntp_*) + setenv/tzset applied first, display independent of TZ
 #define FW_BUILD_DATE  __DATE__ " " __TIME__
 
 // =====================================================================
-// HomeKit 액세서리 정보
+// HomeKit accessory information
 // =====================================================================
-#define HK_DISPLAY_NAME    "Hyeongwan-Door"   // mDNS 호스트 (ASCII only)
+#define HK_DISPLAY_NAME    "Hyeongwan-Door"   // mDNS host (ASCII only)
 #define HK_MANUFACTURER    "OZ-Systems"
 #define HK_MODEL           "ESP32S3-Lock-v1"
-#define HK_CATEGORY        Category::Locks    // 홈 앱 표시 카테고리
+#define HK_CATEGORY        Category::Locks    // category shown in the Home app
 
-// HomeKit Setup Code (8자리 숫자, 하이픈 없음)
-// HomeSpan 내부적으로 4-3 또는 3-2-3 형식으로 표시함
+// HomeKit Setup Code (8 digits, no hyphens)
+// HomeSpan shows it internally in 4-3 or 3-2-3 form
 //
-// !!! 거부되는 코드 패턴 !!!
-//   HomeKit 사양상 너무 단순한 코드는 HomeSpan이 거부하고 sketch halt:
-//     - 동일 숫자 반복: 11111111, 22222222, ...
-//     - 순차/역순차: 12345678, 87654321
-//     - 그 외 단순 패턴
-//   → "Invalid request to change Setup Code to 'XXXX'. Code too simple." 메시지
+// !!! Rejected code patterns !!!
+//   Per the HomeKit spec, HomeSpan rejects codes that are too simple and halts the sketch:
+//     - the same digit repeated: 11111111, 22222222, ...
+//     - ascending/descending: 12345678, 87654321
+//     - other simple patterns
+//   → "Invalid request to change Setup Code to 'XXXX'. Code too simple." message
 //
-// !!! 9.2 Phase 2.x 보안 강화 시 변경 검토 (외부 노출 시점) !!!
-//   46637726은 HomeSpan 공개 기본값이므로 실설치 보안에 부적절.
-//   페어링 후엔 NVS 값이 우선 적용되므로 'S <code>' CLI 명령으로 무작위 8자리로 변경.
+// !!! Review when hardening security in 9.2 Phase 2.x (when exposed externally) !!!
+//   46637726 is HomeSpan's public default, so it is unsuitable for a real installation.
+//   After pairing the NVS value takes priority, so change it to a random 8 digits with the 'S <code>' CLI command.
 #define HK_DEFAULT_SETUP_CODE  "46637726"
 
 // =====================================================================
-// GPIO 핀맵 (ESP32-S3)
+// GPIO pin map (ESP32-S3)
 // =====================================================================
-#define PIN_RELAY        13   // 릴레이 출력 - Active-HIGH (인터폰 단락)
-#define PIN_DOOR_SENSOR  12   // 자석 reed 센서 입력 (INPUT_PULLUP)
-#define PIN_STATUS_LED   48   // 온보드 RGB LED (WS2812)
-#define PIN_BOOT_BTN     0    // BOOT 버튼 - 멀티펑션
+#define PIN_RELAY        13   // relay output - active-HIGH (shorts the intercom)
+#define PIN_DOOR_SENSOR  12   // magnetic reed sensor input (INPUT_PULLUP)
+#define PIN_STATUS_LED   48   // on-board RGB LED (WS2812)
+#define PIN_BOOT_BTN     0    // BOOT button - multi-function
 
 // =====================================================================
-// 동작 타이밍 기본값 (NVS에서 오버라이드 가능)
+// Operating timing defaults (can be overridden from NVS)
 // =====================================================================
-#define DEFAULT_PULSE_MS              500    // 인터폰 버튼 단락 시간 (ms)
-// 표준시 오프셋 (UTC 기준 초 단위). KST = UTC+9 = 9*3600 = 32400.
-//   초 단위로 저장하여 +5:30(인도, 19800) 같은 30분 단위 지역도 표현 가능.
-//   유효 범위: -12h(-43200) ~ +14h(50400).
+#define DEFAULT_PULSE_MS              500    // intercom button short time (ms)
+// Time-zone offset (seconds from UTC). KST = UTC+9 = 9*3600 = 32400.
+//   Stored in seconds so half-hour regions such as +5:30 (India, 19800) can be expressed.
+//   Valid range: -12h(-43200) ~ +14h(50400).
 #define DEFAULT_GMT_OFFSET_SEC        32400
-#define DEFAULT_AUTO_RELOCK_MS        5000   // Unsecured → Secured 자동 복귀 (ms, 센서 미사용 시)
-#define DEFAULT_SENSOR_OPEN_TIMEOUT   10000  // 펄스 후 도어가 열리기까지 최대 대기 (ms)
-#define DEFAULT_SENSOR_STUCK_TIMEOUT  20000  // 도어가 열린 채 머무는 최대 시간 (ms)
+#define DEFAULT_AUTO_RELOCK_MS        5000   // automatic Unsecured → Secured return (ms, when the sensor is unused)
+#define DEFAULT_SENSOR_OPEN_TIMEOUT   10000  // maximum wait for the door to open after the pulse (ms)
+#define DEFAULT_SENSOR_STUCK_TIMEOUT  20000  // maximum time the door may stay open (ms)
 
-// 타이밍 안전 범위 (CLI/Web에서 set 명령 시 검증)
+// Safe timing ranges (checked by set commands from CLI/Web)
 #define MIN_PULSE_MS         100
 #define MAX_PULSE_MS         2000
 #define MIN_RELOCK_MS        1000
 #define MAX_RELOCK_MS        30000
-#define MIN_SENSOR_TIMEOUT   3000     // 도어 센서 타임아웃 최소
-#define MAX_SENSOR_TIMEOUT   60000    // 도어 센서 타임아웃 최대
+#define MIN_SENSOR_TIMEOUT   3000     // door sensor timeout minimum
+#define MAX_SENSOR_TIMEOUT   60000    // door sensor timeout maximum
 
-// 버튼 입력 타이밍
+// Button input timing
 #define BTN_DEBOUNCE_MS      50
-#define BTN_LONG_PRESS_MS    5000     // 5초 길게 누름 = WiFi 자격증명 초기화
-#define BTN_FACTORY_PRESS_MS 10000    // 10초 길게 누름 = 공장 초기화
+#define BTN_LONG_PRESS_MS    5000     // 5 s long press = reset Wi-Fi credentials
+#define BTN_FACTORY_PRESS_MS 10000    // 10 s long press = factory reset
 
-// 도어 센서 디바운스 (자석 떨림 + ADC 노이즈 흡수)
-#define SENSOR_DEBOUNCE_MS   100      // 새 상태가 100ms 유지돼야 인정
-#define SENSOR_VERIFY_MS     1000     // CLOSING_VERIFY 단계 - 닫힘 안정화 대기
+// Door sensor debounce (absorbs magnet chatter + ADC noise)
+#define SENSOR_DEBOUNCE_MS   100      // a new state is accepted after holding for 100 ms
+#define SENSOR_VERIFY_MS     1000     // CLOSING_VERIFY stage - wait for the closed state to settle
 
 // =====================================================================
-// 릴레이 극성
+// Relay polarity
 // =====================================================================
-// Active-HIGH: SSR 일반적인 극성. ON=HIGH, OFF=LOW
-// 부팅 시 LOW (도어 닫힘 상태) 보장 - Fail-Safe Open
+// Active-HIGH: the usual SSR polarity. ON=HIGH, OFF=LOW
+// LOW (door shut) guaranteed at boot - Fail-Safe Open
 #define RELAY_ON   HIGH
 #define RELAY_OFF  LOW
 
 // =====================================================================
-// 도어 센서 극성
+// Door sensor polarity
 // =====================================================================
-// INPUT_PULLUP + 자석 reed switch + GND 연결
-//   닫힘 (자석 가까움) = reed 닫힘 = GND로 단락 = LOW
-//   열림 (자석 멀어짐) = reed 열림 = pullup = HIGH
+// INPUT_PULLUP + magnetic reed switch + GND connection
+//   closed (magnet near) = reed closed = shorted to GND = LOW
+//   open   (magnet away) = reed open   = pull-up = HIGH
 #define DOOR_CLOSED  LOW
 #define DOOR_OPEN    HIGH
 
 // =====================================================================
-// 로그 시스템
+// Log system
 // =====================================================================
 enum LogLevel : uint8_t {
   LOG_NONE  = 0,
@@ -110,58 +110,58 @@ enum LogLevel : uint8_t {
 };
 
 #define DEFAULT_LOG_LEVEL  LOG_INFO
-#define RING_LOG_SIZE      256       // 순환 로그 버퍼 라인 수 (Web Console 로그 탭)
+#define RING_LOG_SIZE      256       // number of lines in the circular log buffer (Web Console Log tab)
 
 // =====================================================================
-// 트리거 출처 enum (기획서 9.4 사전 예약 인터페이스)
+// Trigger source enum (interface reserved in advance in design document 9.4)
 // =====================================================================
-// LockMechanism::trigger() 호출 시 출처 명시 → 로그에 기록
-// PROXIMITY/AUTOMATION은 v1.0 미사용이지만 enum 정의는 미리
+// The source is stated when LockMechanism::trigger() is called → recorded in the log
+// PROXIMITY/AUTOMATION are unused in v1.0 but the enum is defined in advance
 enum TriggerSource : uint8_t {
-  SRC_HOMEKIT    = 0,   // 홈 앱/Siri/HAP 명령
-  SRC_WEB        = 1,   // Web Console "수동 도어 오픈" 버튼
-  SRC_CLI        = 2,   // 시리얼/웹 CLI unlock 명령
-  SRC_BUTTON     = 3,   // 물리 BOOT 버튼 짧게 누름
-  SRC_PROXIMITY  = 4,   // (예약) ESP-NOW 근접 감지 - Phase 3 주차장
-  SRC_AUTOMATION = 5    // (예약) 홈 앱 자동화
+  SRC_HOMEKIT    = 0,   // Home app/Siri/HAP command
+  SRC_WEB        = 1,   // Web Console "manual door open" button
+  SRC_CLI        = 2,   // serial/web CLI unlock command
+  SRC_BUTTON     = 3,   // short press of the physical BOOT button
+  SRC_PROXIMITY  = 4,   // (reserved) ESP-NOW proximity detection - Phase 3 parking lot
+  SRC_AUTOMATION = 5    // (reserved) Home app automation
 };
 
 const char* triggerSourceName(TriggerSource s);
 
 // =====================================================================
-// NVS 네임스페이스 - 마모 최소화 설계
+// NVS namespaces - designed to minimise wear
 // =====================================================================
 //
-// [설계 원칙 — 영속이 꼭 필요한 것만 flash에 쓴다]
-//   ESP32 NVS는 키 단위가 아니라 "페이지(4KB) 단위"로 관리되고, 같은
-//   namespace의 모든 키가 같은 페이지 풀을 공유한다. 자주 쓰는 키가 특정
-//   페이지를 마모시키면, 같은 페이지에 얹혀 있던 "거의 안 바뀌는 중요
-//   데이터"(WiFi PW 등)까지 함께 손상될 수 있다.
+// [Design principle — write to flash only what truly needs to persist]
+//   ESP32 NVS is managed not per key but per "page (4KB)", and all keys of the
+//   same namespace share the same page pool. If frequently written keys wear out a
+//   page, "rarely changed important data" (Wi-Fi PW etc.) sitting on the same page
+//   can be damaged along with it.
 //
-//   기존 단일 "door" namespace 구조에서, boot count/reboot history와
-//   mail_last_ip 같은 고빈도 write가 WiFi 자격증명과 같은 페이지 풀을
-//   공유하여, 장기 운용 시 자격증명이 통째로 유실되는 사고가 관측되었다.
+//   In the earlier single "door" namespace layout, high-frequency writes such as
+//   boot count/reboot history and mail_last_ip shared a page pool with the Wi-Fi
+//   credentials, and in long-term operation the credentials were seen to be lost entirely.
 //
-// [해결 — 고빈도 write를 flash에서 아예 제거]
-//   1) 부팅 진단(boot count, reboot reason)  → RTC_NOINIT 메모리로 이전
+// [Fix — remove high-frequency writes from flash altogether]
+//   1) boot diagnostics (count, reason)      → moved to RTC_NOINIT memory
 //                                              (sys_watchdog.cpp, NVS write 0)
-//   2) mail_last_ip                          → RAM 전용 (영속 불필요)
-//   3) 사용자가 저장하는 설정/자격증명만       → NVS_NS_CFG 하나에 보관
-//                                              + 변경 감지 write (동일값 skip)
+//   2) mail_last_ip                          → RAM only (no persistence needed)
+//   3) only user-saved settings/creds        → kept in NVS_NS_CFG alone
+//                                              + change-detecting write (skip same value)
 //
-//   → 정상 운영 중 부팅 시 NVS write가 0에 수렴한다. 사용자가 설정을 실제로
-//     바꿀 때만 CFG에 기록되므로, CFG 페이지 마모가 극적으로 줄어든다.
+//   → NVS writes at boot during normal operation approach zero. CFG is written only
+//     when the user actually changes a setting, so CFG page wear drops dramatically.
 //
-// [Phase별 prefix 규약 — 충돌 방지]
-//   "door_*"    v1.0 본 펌웨어
-//   "ota"       (예약) Phase 2 OTA
-//   "proximity" (예약) Phase 3 주차장
-#define NVS_NS_CFG   "door_cfg"    // 설정/자격증명 (사용자 저장값 전용)
+// [Per-phase prefix convention — avoiding collisions]
+//   "door_*"    v1.0 main firmware
+//   "ota"       (reserved) Phase 2 OTA
+//   "proximity" (reserved) Phase 3 parking lot
+#define NVS_NS_CFG   "door_cfg"    // settings/credentials (user-saved values only)
 
-// NVS 키 (각 16자 이내 권장)
+// NVS keys (each under 16 chars recommended)
 #define NVS_KEY_PULSE_MS       "pulse_ms"
 #define NVS_KEY_RELOCK_MS      "relock_ms"
-#define NVS_KEY_GMT_OFFSET     "gmt_off_sec"   // 표준시 오프셋 (초, int32)
+#define NVS_KEY_GMT_OFFSET     "gmt_off_sec"   // time-zone offset (seconds, int32)
 #define NVS_KEY_LOG_LEVEL      "log_level"
 #define NVS_KEY_HS_LOG_LEVEL   "hs_log_level"
 #define NVS_KEY_HS_LOG_LEVEL   "hs_log_level"
@@ -179,27 +179,27 @@ const char* triggerSourceName(TriggerSource s);
 #define NVS_KEY_MAIL_FROM      "mail_from"
 #define NVS_KEY_MAIL_PASS      "mail_pass"
 #define NVS_KEY_MAIL_TO        "mail_to"
-// mail_last_ip는 RAM 전용이 되어 NVS 키가 없음 (부팅 세션 내 IP 변경 감지용)
-#define NVS_KEY_MAIL_EVT_MASK  "mail_evt_msk"   // 이벤트별 ON/OFF 비트마스크
+// mail_last_ip became RAM only, so it has no NVS key (for IP change detection within the boot session)
+#define NVS_KEY_MAIL_EVT_MASK  "mail_evt_msk"   // per-event ON/OFF bitmask
 
-// LED 기본 밝기
+// LED default brightness
 #define DEFAULT_LED_BRIGHTNESS  80
 
 // =====================================================================
-// Captive Portal AP 모드
+// Captive Portal AP mode
 // =====================================================================
-#define AP_SSID_PREFIX       "GateOpener-"   // 뒤에 MAC 6자리 자동 추가
-#define AP_PASSWORD          ""              // 빈 문자열 = 오픈 AP (설정 편의 우선)
+#define AP_SSID_PREFIX       "GateOpener-"   // 6 MAC digits appended automatically
+#define AP_PASSWORD          ""              // empty string = open AP (setup convenience first)
 #define AP_IP_ADDR           "192.168.4.1"
-#define AP_TIMEOUT_MS        (10UL * 60UL * 1000UL)  // 10분 무활동 시 재부팅
+#define AP_TIMEOUT_MS        (10UL * 60UL * 1000UL)  // reboot after 10 min of inactivity
 
 // =====================================================================
-// Settings 클래스 - NVS 영속 설정값 관리
+// Settings class - manages NVS-persisted settings
 // =====================================================================
 class Settings {
 public:
-  void begin();                          // NVS 로드 (없으면 기본값)
-  void resetToDefaults();                // 모든 값 기본값으로 (NVS에도 저장)
+  void begin();                          // load NVS (defaults if absent)
+  void resetToDefaults();                // every value to its default (also stored to NVS)
 
   // Getters
   uint16_t  pulseMs()    const { return _pulseMs; }
@@ -220,7 +220,7 @@ public:
   const String& webUser() const { return _webUser; }
   const String& webPass() const { return _webPass; }
 
-  // Setters - 값 검증 후 즉시 NVS 저장. 성공 시 true
+  // Setters - store to NVS at once after validating the value. true on success
   bool setPulseMs(uint16_t v);
   bool setRelockMs(uint16_t v);
   bool setGmtOffsetSec(int32_t v);
@@ -244,7 +244,7 @@ private:
   uint16_t _relockMs      = DEFAULT_AUTO_RELOCK_MS;
   int32_t  _gmtOffsetSec  = DEFAULT_GMT_OFFSET_SEC;
   LogLevel _logLevel      = DEFAULT_LOG_LEVEL;
-  uint8_t  _hsLogLevel    = 0;                                // HomeSpan 자체 로그 - 0=운영 기본
+  uint8_t  _hsLogLevel    = 0;                                // HomeSpan's own log - 0=operational default
   uint8_t  _ledBright     = DEFAULT_LED_BRIGHTNESS;
   bool     _sensorEnabled = false;
   uint16_t _sensorOpenTo  = DEFAULT_SENSOR_OPEN_TIMEOUT;
@@ -253,11 +253,11 @@ private:
   String   _mailFrom      = "";
   String   _mailPass      = "";
   String   _mailTo        = "";
-  uint8_t  _mailEvtMask   = 0xFF;     // 기본 모든 이벤트 ON (사용자가 활성화하면 모두 받기)
+  uint8_t  _mailEvtMask   = 0xFF;     // all events ON by default (receive everything once the user enables mail)
   String   _mailLastIp    = "";
   String   _webUser       = "admin";
   String   _webPass       = "change-me";
 };
 
-// 전역 Settings 인스턴스
+// Global Settings instance
 extern Settings settings;

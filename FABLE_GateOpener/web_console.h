@@ -1,29 +1,29 @@
 // =============================================================================
 // web_console.h
-//   STA 모드 운영 중 웹 기반 제어 콘솔
-//   - 포트 8080 (HomeSpan 80번과 분리)
-//   - 5탭 SPA: 상태 / 기기 / 제어 / 로그 / 설정
-//   - 다크/라이트 자동 + 수동 토글
+//   Web-based control console while running in STA mode
+//   - port 8080 (separate from HomeSpan's port 80)
+//   - 5-tab SPA: Status / Devices / Control / Log / Settings
+//   - automatic dark/light + manual toggle
 //
-//   [라우트]
-//     /                메인 SPA (HTML)
-//     /api/status      시스템 상태 JSON
-//     /api/log?since=N 로그 폴링 (단순 long-poll)
-//     /api/control     수동 트리거
-//     /api/cli         CLI 명령 실행
-//     /api/config      설정 조회/저장
-//     /api/wifi        WiFi 자격증명 변경 (재부팅 동반)
-//     /api/wifi-scan   주변 WiFi 스캔 (5초 동기)
-//     /api/devices     페어링된 컨트롤러 목록
-//     /api/mail-test   테스트 메일 발송
-//     /api/reset       재부팅 / 초기화류
+//   [Routes]
+//     /                main SPA (HTML)
+//     /api/status      system status JSON
+//     /api/log?since=N log polling (simple long-poll)
+//     /api/control     manual trigger
+//     /api/cli         run a CLI command
+//     /api/config      read/save settings
+//     /api/wifi        change Wi-Fi credentials (with reboot)
+//     /api/wifi-scan   scan nearby Wi-Fi (5 s, synchronous)
+//     /api/devices     list of paired controllers
+//     /api/mail-test   send a test mail
+//     /api/reset       reboot / resets
 //
-//   [의존성]
-//     - WebServer (ESP32 코어 내장)
-//     → 외부 라이브러리 0개
+//   [Dependencies]
+//     - WebServer (built into the ESP32 core)
+//     → zero external libraries
 //
-//   책 매핑:
-//     - Ch 12: WebConsole 5탭 SPA
+//   Book mapping:
+//     - Ch 12: WebConsole 5-tab SPA
 // =============================================================================
 #pragma once
 
@@ -33,12 +33,12 @@ class DevDoorLock;
 
 class WebConsole {
 public:
-  // 시작. STA 연결 후에 호출 (homeSpan.begin 이후)
+  // Start. Call after the STA connection (after homeSpan.begin)
   static void begin(DevDoorLock* lock);
 
-  // 매 메인 loop()에서 호출
+  // Call on every pass of the main loop()
   static void poll();
 
-  // 현재 접속된 클라이언트 수
+  // Number of currently connected clients
   static uint8_t clientCount();
 };

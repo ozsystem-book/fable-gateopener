@@ -6,13 +6,13 @@
 #include "app_log.h"
 
 // =====================================================================
-// 내부 상태
+// Internal state
 // =====================================================================
-static bool     s_available    = false;       // 센서 사용함 + begin 완료
-static bool     s_stableState  = false;       // 디바운스된 상태 (true=OPEN)
-static bool     s_rawState     = false;       // 가장 최근 raw 읽기
-static uint32_t s_rawChangedAt = 0;           // raw 상태 변경 시각
-static uint32_t s_lastChangeMs = 0;           // 안정 상태 변경 시각
+static bool     s_available    = false;       // sensor enabled + begin done
+static bool     s_stableState  = false;       // debounced state (true=OPEN)
+static bool     s_rawState     = false;       // most recent raw reading
+static uint32_t s_rawChangedAt = 0;           // time the raw state changed
+static uint32_t s_lastChangeMs = 0;           // time the stable state changed
 
 static DoorSensor::ChangeCallback s_callback = nullptr;
 
@@ -20,7 +20,7 @@ static DoorSensor::ChangeCallback s_callback = nullptr;
 void DoorSensor::begin() {
   if (!settings.sensorEnabled()) {
     s_available = false;
-    // 사용 안 하더라도 floating 방지 - 안전한 INPUT_PULLUP 상태로
+    // even when unused, prevent floating - leave it in the safe INPUT_PULLUP state
     pinMode(PIN_DOOR_SENSOR, INPUT_PULLUP);
     LOGI("SENSOR", "Door sensor: DISABLED (pin %d kept INPUT_PULLUP for safety)", PIN_DOOR_SENSOR);
     return;
@@ -28,7 +28,7 @@ void DoorSensor::begin() {
 
   pinMode(PIN_DOOR_SENSOR, INPUT_PULLUP);
 
-  // 초기 상태 읽기 (디바운스 없이 즉시)
+  // read the initial state (immediately, without debounce)
   int initial = digitalRead(PIN_DOOR_SENSOR);
   s_stableState = (initial == DOOR_OPEN);
   s_rawState = s_stableState;
@@ -47,14 +47,14 @@ void DoorSensor::poll() {
   bool raw = (digitalRead(PIN_DOOR_SENSOR) == DOOR_OPEN);
   uint32_t now = millis();
 
-  // raw 상태 변화 감지
+  // detect a raw state change
   if (raw != s_rawState) {
     s_rawState = raw;
     s_rawChangedAt = now;
-    return;   // 디바운스 시작 - 아직 안정 상태 변경 안 함
+    return;   // debounce starts - the stable state is not changed yet
   }
 
-  // 디바운스 만료 + 안정 상태와 다르면 → 인정
+  // debounce expired + differs from the stable state → accept it
   if (raw != s_stableState && (now - s_rawChangedAt) >= SENSOR_DEBOUNCE_MS) {
     s_stableState = raw;
     s_lastChangeMs = now;

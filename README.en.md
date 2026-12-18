@@ -8,7 +8,7 @@ FABLE GateOpener uses an ESP32-S3 and HomeSpan to control the door-release butto
 
 ## Companion guide and source code
 
-[Download the English review edition (PDF)](https://oz-sys.co.kr/books/FABLE_GateOpener_English.pdf).
+The companion guide, *Upgrade Your Intercom with ESP32* (DIY Smart Home with ESP32, Book 2), is published as an e-book on December 24, 2026. [Pre-order it on Apple Books](https://books.apple.com/us/book/id6848897924); Amazon Kindle and Google Play Books editions are coming soon.
 
 | Guide topic | Where to look in the firmware |
 | --- | --- |
